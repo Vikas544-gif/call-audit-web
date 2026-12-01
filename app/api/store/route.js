@@ -103,8 +103,26 @@ export async function POST(req) {
           cmds.push(["HDEL", "tx", String(b.audioId)], ["ZREM", "tx_exp", String(b.audioId)]);
         }
       }
+      // several recordings of the same customer, kept as clips of ONE combined audit (call 1..N stay playable)
+      if (Array.isArray(b.audioIds) && b.audioIds.length) {
+        const [mc] = await pipeline([["GET", "mcfg3"]]);
+        const kd = (parse(mc) || {}).keepDays;
+        const days = kd == null ? 90 : Number(kd) || 0;
+        const clips = Array.isArray(a.clips) ? a.clips : [];
+        for (let k = 0; k < b.audioIds.length; k++) {
+          const [tx] = await pipeline([["HGET", "tx", String(b.audioIds[k])]]);
+          const e = parseEntry(tx);
+          if (!e) continue;
+          if (days > 0) {
+            const exp = Date.now() + days * DAY;
+            const key = clips[k] && clips[k].key ? String(clips[k].key) : String(a.ts) + "-" + (k + 1);
+            cmds.push(["HSET", "audio", key, JSON.stringify({ url: e.url, t: Date.now(), exp })], ["ZADD", "audio_exp", String(exp), key]);
+          } else { try { await del(e.url); } catch {} }
+          cmds.push(["HDEL", "tx", String(b.audioIds[k])], ["ZREM", "tx_exp", String(b.audioIds[k])]);
+        }
+      }
       cmds.push(["HSET", "audits", String(a.ts), JSON.stringify(a)]);
-      if (typeof b.transcript === "string" && b.transcript) cmds.push(["HSET", "scripts", String(a.ts), b.transcript.slice(0, 150000)]);
+      if (typeof b.transcript === "string" && b.transcript) cmds.push(["HSET", "scripts", String(a.ts), b.transcript.slice(0, 450000)]);
       const [cur] = await pipeline([["HGET", "last", key]]);
       const c = parse(cur);
       if (!c || c.ts < a.ts) cmds.push(["HSET", "last", key, JSON.stringify({ ts: a.ts, total: a.total, sc: a.sc, date: a.date })]);
@@ -121,6 +139,16 @@ export async function POST(req) {
         const [au, ad] = await pipeline([["HGET", "audits", ts], ["HGET", "audio", ts]]);
         const a = parse(au), e = parseEntry(ad);
         if (e) { try { await del(e.url); } catch {} } // the saved recording is deleted too
+        // a combined audit keeps every call's recording - they all go with it
+        if (a && Array.isArray(a.clips)) {
+          for (const c of a.clips) {
+            if (!c || !c.key || String(c.key) === String(ts)) continue;
+            const [cr] = await pipeline([["HGET", "audio", String(c.key)]]);
+            const ce = parseEntry(cr);
+            if (ce) { try { await del(ce.url); } catch {} }
+            cmds.push(["HDEL", "audio", String(c.key)], ["ZREM", "audio_exp", String(c.key)]);
+          }
+        }
         if (a && a.rep) lastKeys.add(String(a.rep).trim().toLowerCase());
       }
       cmds.push(["HDEL", "audits", ...tss], ["HDEL", "scripts", ...tss], ["HDEL", "audio", ...tss], ["ZREM", "audio_exp", ...tss]);
