@@ -10,6 +10,9 @@ const GEM = process.env.GEMINI_BASE || "https://generativelanguage.googleapis.co
 const BUDGET = Number(process.env.GEMINI_BUDGET_MS) || 45000; // one AI try must finish well inside 60s
 const MAX_TRIES = Number(process.env.AUDIT_JOB_MAX_TRIES) || 12;
 const LEASE = Number(process.env.AUDIT_JOB_LEASE_MS) || 70000;
+// At most this many AI calls run at once across ALL users, so 10 people auditing together
+// never stampede the free AI tier. Extra jobs simply wait their turn ("queued").
+const MAX_FLIGHT = Number(process.env.AUDIT_MAX_FLIGHT) || 3;
 const DAY = 24 * 3600 * 1000;
 
 function buildPrompt(params, mand) {
@@ -61,10 +64,14 @@ async function askGeminiOnce(prompt, model, variant) {
       signal: ctrl.signal,
     });
     const gj = await gr.json().catch(() => null);
-    if (!gr.ok) throw new Error((gj && gj.error && gj.error.message) || "Gemini error " + gr.status);
+    if (!gr.ok) {
+      const e = new Error((gj && gj.error && gj.error.message) || "Gemini error " + gr.status);
+      if (gr.status === 429 || gr.status >= 500) e.transient = true; // busy AI: wait and retry, never counts as a failed try
+      throw e;
+    }
     return gj;
   } catch (e) {
-    if (e.name === "AbortError") throw new Error("The AI took too long for this call");
+    if (e.name === "AbortError") { const t = new Error("The AI took too long for this call"); t.transient = true; throw t; }
     throw e;
   } finally {
     clearTimeout(to);
@@ -130,11 +137,30 @@ export async function GET(req) {
       return Response.json({ status: "completed", result: job.result, transcript: job.script });
     }
     if (job.status === "error") return Response.json({ status: "error", error: job.error }, { status: 500 });
+    const prog = { tries: job.tries, lastErr: job.lastErr || null };
     // another request is working on it right now
-    if (job.lease && Date.now() - job.lease < LEASE) return Response.json({ status: "running" });
-    // take the job and make ONE bounded try
+    if (job.lease && Date.now() - job.lease < LEASE) return Response.json({ status: "running", ...prog });
+    // the AI said it is busy: wait out the cooldown before the next try (does not burn a try)
+    if (job.cool && Date.now() < job.cool) return Response.json({ status: "running", waiting: true, ...prog });
+
+    // global gate: only MAX_FLIGHT AI calls in flight across every user
+    const [flightRaw] = await pipeline([["HGETALL", "aflight"]]);
+    const flight = parse(flightRaw) || {};
+    const nowF = Date.now();
+    const alive = Object.entries(flight).filter(([, v]) => Number(v) > nowF);
+    const stale = Object.keys(flight).filter((k) => !(Number(flight[k]) > nowF));
+    if (alive.length >= MAX_FLIGHT && !flight[id]) {
+      if (stale.length) await pipeline([["HDEL", "aflight", ...stale]]); // tidy while we are here
+      return Response.json({ status: "queued", ...prog });
+    }
+
+    // take the job, claim a flight slot, and make ONE bounded try
     job.lease = Date.now();
-    await pipeline([["HSET", "ajobs", id, JSON.stringify(job)]]);
+    await pipeline([
+      ["HSET", "ajobs", id, JSON.stringify(job)],
+      ["HSET", "aflight", id, String(Date.now() + LEASE)],
+      ...(stale.length ? [["HDEL", "aflight", ...stale]] : []),
+    ]);
     const steps = plan();
     const step = steps[job.tries % steps.length];
     try {
@@ -148,17 +174,25 @@ export async function GET(req) {
       const script = relabel(job.transcript, result.agentSpeaker);
       const verified = verifyAll(result, script);
       await finishJob(id, job, verified, script);
+      await pipeline([["HDEL", "aflight", id]]);
       return Response.json({ status: "completed", result: verified, transcript: script });
     } catch (e) {
-      job.tries += 1;
+      await pipeline([["HDEL", "aflight", id]]);
+      job.lease = 0; // this try is over: let the next poll retry as soon as the cooldown allows
       job.lastErr = e.message;
-      if (job.tries >= MAX_TRIES) {
-        job.status = "error";
-        job.error = `The AI could not score this call after ${MAX_TRIES} tries (last error: ${job.lastErr}). Please try again in a few minutes.`;
+      if (e.transient) {
+        // busy/slow AI: cool down 15-45s and let the next poll retry; tries are not burned
+        job.cool = Date.now() + 15000 + Math.floor(Math.random() * 30000);
+      } else {
+        job.tries += 1;
+        if (job.tries >= MAX_TRIES) {
+          job.status = "error";
+          job.error = `The AI could not score this call after ${MAX_TRIES} tries (last error: ${job.lastErr}). Please try again in a few minutes.`;
+        }
       }
       await pipeline([["HSET", "ajobs", id, JSON.stringify(job)]]);
       if (job.status === "error") return Response.json({ status: "error", error: job.error }, { status: 500 });
-      return Response.json({ status: "running" });
+      return Response.json({ status: "running", tries: job.tries, lastErr: job.lastErr });
     }
   } catch (e) {
     return Response.json({ error: e.message }, { status: 500 });
