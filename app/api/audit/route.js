@@ -149,7 +149,8 @@ export async function POST(req) {
     const id = newId();
     const job = {
       status: "running", tries: 0, lease: 0, made: Date.now(),
-      prompt: `${buildPrompt(plist, mlist)}\nCall type: ${callType}\n\nSCRIPT:\n${String(transcript).slice(0, 60000)}`,
+      // ~100k chars covers a full 1-hour call with timestamps; Gemini and the backups all take far more
+      prompt: `${buildPrompt(plist, mlist)}\nCall type: ${callType}\n\nSCRIPT:\n${String(transcript).slice(0, 100000)}`,
       transcript: String(transcript).slice(0, 150000),
     };
     await pipeline([["HSET", "ajobs", id, JSON.stringify(job)], ["ZADD", "ajobs_exp", String(Date.now() + DAY), id]]);
