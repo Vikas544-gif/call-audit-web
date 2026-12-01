@@ -361,7 +361,8 @@ body{background:var(--paper);background-image:radial-gradient(900px 520px at 85%
 .thmw{margin:auto 0 0}.thb{width:100%;color:#e9e6ff;border-color:rgba(255,255,255,.25)}
 .thp{right:auto;left:0;bottom:calc(100% + 8px);top:auto}
 .top .tag{align-self:flex-start}
-.main{max-width:1380px;margin:0 0 0 var(--side);padding:30px 34px 80px}
+body{padding-left:var(--side)}
+.main{max-width:1560px;margin:0 auto;padding:30px 34px 80px}
 /* page header */
 .pgh h2{font-family:var(--display);font-size:34px;letter-spacing:-.02em;background:linear-gradient(90deg,var(--text),color-mix(in srgb,var(--c1) 80%,var(--text)));-webkit-background-clip:text;background-clip:text;color:transparent}
 /* glass cards */
@@ -410,8 +411,8 @@ input,select,textarea{border-radius:12px}
 .main>*{animation:rise .5s ease both}.main>*:nth-child(2){animation-delay:.05s}.main>*:nth-child(3){animation-delay:.1s}.main>*:nth-child(4){animation-delay:.15s}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-@media(max-width:900px){.top{position:sticky;width:auto;flex-direction:row;flex-wrap:wrap;bottom:auto;padding:10px 14px;overflow:visible}.tabs{flex-direction:row;overflow-x:auto}.main{margin-left:0;padding:16px 14px 60px}.thmw{margin:0 0 0 auto}.ni{display:none}}
-@media print{.main{margin-left:0}body{background:#fff}.c,.kcard{backdrop-filter:none;box-shadow:none}}
+@media(max-width:900px){body{padding-left:0}.top{position:sticky;width:auto;flex-direction:row;flex-wrap:wrap;bottom:auto;padding:10px 14px;overflow:visible}.tabs{flex-direction:row;overflow-x:auto}.main{margin-left:0;padding:16px 14px 60px}.thmw{margin:0 0 0 auto}.ni{display:none}}
+@media print{body{padding-left:0}.main{margin-left:0}body{background:#fff}.c,.kcard{backdrop-filter:none;box-shadow:none}}
 
 /* ======== v3: click-to-open everywhere, premium centre cards, drill popups, brand logo ======== */
 .click{cursor:pointer}
