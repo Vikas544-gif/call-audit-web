@@ -67,35 +67,46 @@ export function useStore(scope) {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
   const loadTasks = async () => { try { const r = await api("/api/training"); if (r.ok) setTasks((await r.json()).tasks || []); } catch {} };
+  // the last visit's data is kept in this tab, so the page paints at once and a background fetch freshens it
+  const CKEY = "storeCache:" + (scope === "audit" ? "audit" : "full");
+  const readCache = () => { try { return JSON.parse(sessionStorage.getItem(CKEY)); } catch { return null; } };
+  const writeCache = (j) => { try { sessionStorage.setItem(CKEY, JSON.stringify({ t: Date.now(), role: j.role, params3: j.params3, centers: j.centers, amap: j.amap, mcfg3: j.mcfg3, auditors: j.auditors, audits: scope === "audit" ? undefined : j.audits })); } catch {} };
+  const applyData = (j) => {
+    setParams(j.params3 && j.params3.length ? j.params3 : DEFAULT_PARAMS);
+    setCenters(j.centers || CENTERS);
+    setAmap(j.amap || []);
+    setMcfg({ ...MCFG, ...(j.mcfg3 || {}) });
+    setAuditors(Array.isArray(j.auditors) ? j.auditors : []);
+    if (scope !== "audit") setAudits(fixA(j.audits));
+  };
   const refresh = async () => {
     try {
       const r = await api("/api/store");
       if (!r.ok) return;
       const j = await r.json();
-      if (Array.isArray(j.audits)) setAudits(fixA(j.audits));
+      if (Array.isArray(j.audits)) { setAudits(fixA(j.audits)); writeCache(j); }
       loadTasks();
     } catch {}
   };
   const load = async () => {
+    const cached = readCache();
+    let warm = false;
+    if (cached && cached.role) { applyData(cached); setSt({ ready: true, locked: false, configured: true, role: cached.role, error: "" }); warm = true; }
     try {
       const r = await api("/api/store" + (scope === "audit" ? "?scope=audit" : ""));
-      if (r.status === 401 || r.status === 403) { setSt({ ready: true, locked: true, configured: true, role: "", error: "", wrong: Boolean(getPass()) }); return; }
+      if (r.status === 401 || r.status === 403) { try { sessionStorage.removeItem(CKEY); } catch {} setSt({ ready: true, locked: true, configured: true, role: "", error: "", wrong: Boolean(getPass()) }); return; }
       const j = await r.json();
       if (!j.configured) { setSt({ ready: true, locked: false, configured: false, role: j.role || "", error: "" }); return; }
-      setParams(j.params3 && j.params3.length ? j.params3 : DEFAULT_PARAMS);
-      setCenters(j.centers || CENTERS);
-      setAmap(j.amap || []);
-      setMcfg({ ...MCFG, ...(j.mcfg3 || {}) });
-      setAuditors(Array.isArray(j.auditors) ? j.auditors : []);
+      applyData(j);
+      writeCache(j);
       if (scope !== "audit") {
-        setAudits(fixA(j.audits));
         // bring over the agent list typed on an older version (saved in this browser)
         if (!j.amap) { const la = rd1("amap", null); if (la && la.length) { setAmap(la); persist("amap", la); } }
         if (!j.centers) { const lc = rd1("centers", null); if (lc && lc.length) { setCenters(lc); persist("centers", lc); } }
         loadTasks();
       }
       setSt({ ready: true, locked: false, configured: true, role: j.role, error: "" });
-    } catch (e) { setSt({ ready: true, locked: false, configured: true, role: "", error: e.message || "Network error" }); }
+    } catch (e) { if (!warm) setSt({ ready: true, locked: false, configured: true, role: "", error: e.message || "Network error" }); }
   };
   useEffect(() => { load(); }, []);
   const unlock = (p) => { setPass(p); setSt((s) => ({ ...s, ready: false })); load(); };
