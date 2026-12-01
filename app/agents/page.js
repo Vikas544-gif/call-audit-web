@@ -1,7 +1,7 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useStore, avg, rd, uniq, pct } from "../components/data";
-import { Gate, AdminNav, Stat, Spark, PassPill, Grade, HBars } from "../components/ui";
+import { Gate, AdminNav, Stat, Spark, PassPill, Grade, HBars, Drill } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
 
@@ -44,6 +44,10 @@ export default function AgentsPage() {
   const bottom5 = [...rows].sort((a, b) => a.avg - b.avg).slice(0, 5).map((r) => ({ label: r.a, v: Math.round(r.avg) }));
 
   const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/history"; };
+  const [pop, setPop] = useState(null);
+  const taskMap = Object.fromEntries((S.tasks || []).map((t) => [t.id, t]));
+  const agentPop = (name) => { const r = rows.find((x) => x.a === name); if (!r) return; setPop({ title: name, sub: `${r.center || "-"} · TL ${r.tl || "-"}`, hist: name, items: list.filter((h) => h.rep === name), stats: [{ v: r.n, l: "audits" }, { v: Math.round(r.avg) + "%", l: "average score" }, { v: r.pass, l: "pass" }, { v: r.fail, l: "fail" }] }); };
+  const allPop = (title, items, sub) => setPop({ title, sub, items, stats: [{ v: items.length, l: "audits" }, { v: items.length ? Math.round(avg(items.map((h) => h.total))) + "%" : "-", l: "average score" }, { v: items.filter((h) => h.total >= passMark).length, l: "pass" }, { v: items.filter((h) => h.total < passMark).length, l: "fail" }] });
 
   return (
     <Gate S={S} title="Agent performance">
@@ -52,23 +56,23 @@ export default function AgentsPage() {
         <FilterBar F={F} title="Agent performance" sub="Audit count, average score, pass/fail and trend for every agent" />
 
         <div className="kgrid">
-          <Stat icon="👥" label="Agents audited" value={rows.length} sub={`${rows.filter((r) => r.active).length} active`} />
-          <Stat icon="📊" label="Team average" value={list.length ? Math.round(teamAvg) + "%" : "-"} sub={`${list.length} audits in view`} />
-          <Stat icon="✅" label="Pass rate" value={list.length ? Math.round((totPass / list.length) * 100) + "%" : "-"} sub={`pass mark ${passMark}%`} tone="good" />
-          <Stat icon="📈" label="Most improved" value={improved.length ? improved[0].a.split(" ")[0] : "-"} sub={improved.length ? `+${improved[0].delta} pts on the last call` : "needs 2+ audits"} tone="up" />
+          <Stat icon="👥" label="Agents audited" value={rows.length} sub={`${rows.filter((r) => r.active).length} active`} onClick={() => allPop("All audits in view", list, `${rows.length} agents`)} />
+          <Stat icon="📊" label="Team average" value={list.length ? Math.round(teamAvg) + "%" : "-"} sub={`${list.length} audits in view`} onClick={() => allPop("Team average", list)} />
+          <Stat icon="✅" label="Pass rate" value={list.length ? Math.round((totPass / list.length) * 100) + "%" : "-"} sub={`pass mark ${passMark}%`} tone="good" onClick={() => allPop("Pass rate", list, `pass mark ${passMark}%`)} />
+          <Stat icon="📈" label="Most improved" value={improved.length ? improved[0].a.split(" ")[0] : "-"} sub={improved.length ? `+${improved[0].delta} pts on the last call` : "needs 2+ audits"} tone="up" onClick={improved.length ? () => agentPop(improved[0].a) : undefined} />
         </div>
 
         <div className="cols">
-          <div className="c"><h3>Top 5 agents</h3><HBars data={top5} /></div>
-          <div className="c"><h3>Needs attention (bottom 5)</h3><HBars data={bottom5} /></div>
+          <div className="c"><h3>Top 5 agents</h3><HBars data={top5} onPick={(d) => agentPop(d.label)} /></div>
+          <div className="c"><h3>Needs attention (bottom 5)</h3><HBars data={bottom5} onPick={(d) => agentPop(d.label)} /></div>
         </div>
 
         <div className="c" style={{ marginTop: 16 }}>
-          <h3>All agents <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>click a row for that agent's full audit history</span></h3>
+          <h3>All agents <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>click a row to see every call of that agent</span></h3>
           {!rows.length ? <div className="empty">No audits match these filters.</div> : (
             <div className="sc"><table className="t"><thead><tr><th>#</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">TL</th><th>Audits</th><th>Avg score</th><th>Best</th><th>Pass</th><th>Fail</th><th>Pass rate</th><th>Last audit</th><th>Change</th><th>Recent scores</th></tr></thead>
               <tbody>{rows.map((r, i) => (
-                <tr key={r.a} className="rowlink" onClick={() => openAgent(r.a)}>
+                <tr key={r.a} className="rowlink" onClick={() => agentPop(r.a)}>
                   <td>{i + 1}</td>
                   <td className="l"><b>{r.a}</b> {!r.active && <span className="tag off1" style={{ marginLeft: 6, fontSize: 11 }}>Inactive</span>}</td>
                   <td className="l">{r.center}</td>
@@ -87,6 +91,7 @@ export default function AgentsPage() {
         </div>
         <p className="muted noprint" style={{ marginTop: 4 }}>Agent-wise parameter breakdown stays on the <a href="/dashboard" style={{ fontWeight: 600 }}>Dashboard</a>; individual calls and recordings are under <a href="/calls" style={{ fontWeight: 600 }}>Audited calls</a>.</p>
       </div>
+      <Drill pop={pop} onClose={() => setPop(null)} info={(h) => infoOf(amap, h)} params={S.params} weakPct={weak} passMark={passMark} taskMap={taskMap} onHistory={(n) => openAgent(n)} />
     </Gate>
   );
 }
