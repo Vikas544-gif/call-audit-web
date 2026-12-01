@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { colr, rd, api, fmtDur } from "./data";
 import { parseTranscript, lineHasQuote } from "../../lib/transcript";
@@ -366,8 +367,20 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
   );
 }
 
+// instant placeholder while data arrives: grey blocks with a moving shine instead of a blank "Loading..."
+export function Skl() {
+  return (
+    <div className="sklwrap" aria-busy="true" aria-label="Loading">
+      <div className="skl sklbar" />
+      <div className="sklrow">{[0, 1, 2, 3].map((i) => <div className="skl sklcard" key={i} />)}</div>
+      <div className="skl sklblock" />
+      <div className="skl sklblock" style={{ height: 130 }} />
+    </div>
+  );
+}
+
 export function Gate({ S, title, children }) {
-  if (!S.ready) return <div className="lock">Loading...</div>;
+  if (!S.ready) return <Skl />;
   if (S.locked) return <Lock title={title} wrong={S.wrong} onUnlock={S.unlock} />;
   if (!S.configured || S.error) return <Setup error={S.error} />;
   return children;
@@ -379,7 +392,7 @@ export function AdminNav({ active, S, sub }) {
   return (
     <header className="top">
       <div className="brand"><img src="/logo.png" alt="Infinity Smart Service" className="brandlogo" /><div><b>Sales Call Audit</b><span>{sub}</span></div></div>
-      <nav className="tabs">{NAV.map(([h, n, ic]) => <a key={h} href={h} className={active === h ? "on" : ""}><i className="ni" aria-hidden="true">{ic}</i>{n}</a>)}<a href="/audit"><i className="ni" aria-hidden="true">↗</i>Audit page</a></nav>
+      <nav className="tabs">{NAV.map(([h, n, ic]) => <Link key={h} href={h} prefetch={true} className={active === h ? "on" : ""}><i className="ni" aria-hidden="true">{ic}</i>{n}</Link>)}<a href="/audit"><i className="ni" aria-hidden="true">↗</i>Audit page</a></nav>
       {sv.s !== "idle" && <span className={"tag " + (sv.s === "error" ? "bad" : sv.s === "saving" ? "warn1" : "on1")} style={{ background: "var(--card)" }}>{sv.s === "saving" ? "Saving..." : sv.s === "saved" ? "Saved ✓" : "Save failed: " + sv.msg}</span>}
       <ThemePicker />
     </header>
@@ -439,4 +452,4 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
           <tbody>{items.map((h) => <tr key={h.ts} className="rowlink" onClick={() => setSel(h)}><td className="l">{dShort(h.ts)}</td><td className="l"><b>{h.rep}</b></td><td className="l">{h.auditor || "-"}</td><td className="l">{h.customer || "-"}</td><td><Grade v={h.total} weak={weakPct} /></td><td><span className={"tag " + (h.total >= passMark ? "on1" : "bad")}>{h.total >= passMark ? "Pass" : "Fail"}</span></td><td>{(h.mistakes || []).length}</td></tr>)}</tbody></table></div>)}
     </Modal>
   );
-  }
+                }
