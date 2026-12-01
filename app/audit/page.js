@@ -6,13 +6,19 @@ import { Lock, Setup, Logo, ThemePicker, Modal, Detail } from "../components/ui"
 import { mandList, weakParams } from "../../lib/defaults";
 import { composeAudit } from "../../lib/compose";
 
-const POOL = 4; // calls processed at the same time
+const POOL = 6; // calls processed at the same time (safe for the free API keys)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// a server crash/timeout answers with a text page, not JSON - turn that into a readable error
+const safeJson = async (r) => {
+  const t = await r.text();
+  try { return JSON.parse(t); } catch { throw new Error("The server did not answer properly (" + (t || "empty reply").slice(0, 60).replace(/\s+/g, " ").trim() + "). Please try again."); }
+};
 const fkey = (f) => `${f.name}|${f.size}|${f.lastModified}`;
 
 export default function AuditPage() {
   const S = useStore("audit");
   const [agent, setAgent] = useState(""), [customer, setCustomer] = useState(""), [contactId, setContactId] = useState("");
+  const [auditor, setAuditor] = useState("");
   const [callType, setCallType] = useState(CTYPES[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto");
   const [files, setFiles] = useState([]), [fileKey, setFileKey] = useState(0), [jobs, setJobs] = useState([]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [mine, setMine] = useState([]), [cur, setCur] = useState(null), [drag, setDrag] = useState(false);
@@ -38,6 +44,7 @@ export default function AuditPage() {
   const totalSec = files.reduce((x, f) => x + (dur[fkey(f)] > 0 ? dur[fkey(f)] : 0), 0);
 
   useEffect(() => { try { setMine(JSON.parse(sessionStorage.getItem("mine") || "[]")); } catch {} }, []);
+  useEffect(() => { try { setAuditor(localStorage.getItem("caaud") || ""); } catch {} }, []);
   const keep = (list) => { try { sessionStorage.setItem("mine", JSON.stringify(list.slice(0, 30))); } catch {} return list; };
   const addMine = (a) => setMine((m) => keep([a, ...m.filter((x) => x.ts !== a.ts)]));
   const patchMine = (ts, p) => setMine((m) => keep(m.map((x) => (x.ts === ts ? { ...x, ...p } : x))));
@@ -56,13 +63,13 @@ export default function AuditPage() {
       const blob = await upload(`calls/${Date.now()}-${f.name}`, f, { access: "public", handleUploadUrl: "/api/upload", clientPayload: getPass() });
       setJob(id, { msg: "Transcribing... 0s" });
       const st = await api("/api/transcribe", { method: "POST", body: JSON.stringify({ url: blob.url }) });
-      const sj = await st.json();
+      const sj = await safeJson(st);
       if (!st.ok) throw new Error(sj.error || "Could not start the transcription");
       let transcript = null, kept = false;
       for (let i = 0; i < 700 && !transcript; i++) {
         await sleep(i < 5 ? 1000 : i < 25 ? 2000 : 3000); // quick at first, then calmer (fewer server calls on long calls)
         const pr = await api("/api/transcribe?id=" + encodeURIComponent(sj.id));
-        const pj = await pr.json();
+        const pj = await safeJson(pr);
         if (!pr.ok) throw new Error(pj.error || "Transcription failed");
         if (pj.status === "error") throw new Error(pj.error || "Transcription failed");
         if (pj.status === "completed") { transcript = pj.transcript; kept = !!pj.kept; } else setJob(id, { msg: `Transcribing... ${el()}` });
@@ -70,12 +77,23 @@ export default function AuditPage() {
       if (!transcript) throw new Error("Transcription is taking too long");
       setJob(id, { msg: `Scoring... ${el()}` });
       const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript, callType: meta.callType, params, mand: mandList(mcfg.mand) }) });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error || "Audit failed");
+      const started = await safeJson(res);
+      if (!res.ok) throw new Error(started.error || "Audit failed");
+      // scoring runs as a small job so long calls never hit the server time limit - we ask until it is done
+      let j = null;
+      for (let i = 0; i < 900 && !j; i++) {
+        await sleep(i < 3 ? 1000 : 2500);
+        const gr = await api("/api/audit?id=" + encodeURIComponent(started.id));
+        const gj = await safeJson(gr);
+        if (!gr.ok) throw new Error(gj.error || "Audit failed");
+        if (gj.status === "error") throw new Error(gj.error || "Audit failed");
+        if (gj.status === "completed") j = gj; else setJob(id, { msg: `Scoring... ${el()}` });
+      }
+      if (!j) throw new Error("Scoring is taking too long, please try again");
       const r = composeAudit({ res: j.result, ag: agt, file: f.name, meta, params, mcfg, transcript: j.transcript, ts: nextTs(), date: new Date().toLocaleString("en-GB") });
       setJob(id, { msg: "Saving..." });
       const sr = await api("/api/store", { method: "POST", body: JSON.stringify({ action: "audit", audit: r, transcript: j.transcript, audioId: kept ? sj.id : undefined }) });
-      const sv = await sr.json();
+      const sv = await safeJson(sr);
       if (!sr.ok) throw new Error(sv.error || "Could not save the audit");
       const saved = sv.audit;
       addMine({ ...saved, transcript: j.transcript });
@@ -84,7 +102,7 @@ export default function AuditPage() {
       if (mcfg.auto) {
         // the result is already on screen; the emails go out in the background
         api("/api/notify", { method: "POST", body: JSON.stringify({ audit: saved, mode: "all" }) })
-          .then(async (nr) => { const nj = await nr.json(); patchMine(saved.ts, nr.ok ? { mail: nj.mail, tasks: nj.tasks } : { mail: { err: nj.error || "Email failed" } }); })
+          .then(async (nr) => { const nj = await safeJson(nr); patchMine(saved.ts, nr.ok ? { mail: nj.mail, tasks: nj.tasks } : { mail: { err: nj.error || "Email failed" } }); })
           .catch((e) => patchMine(saved.ts, { mail: { err: e.message } }));
       }
     } catch (e) { setJob(id, { msg: e.message, error: true }); }
@@ -94,8 +112,10 @@ export default function AuditPage() {
     setErr("");
     if (!ag) { setErr("Choose an agent from the list."); return; }
     if (!customer.trim() && !contactId.trim()) { setErr("Enter the customer name or the contact ID, so the call is easy to find later."); return; }
+    if (!auditor.trim()) { setErr("Enter the auditor name, so we know who audited the call."); return; }
+    try { localStorage.setItem("caaud", auditor.trim()); } catch {}
     if (!files.length) return;
-    const meta = { customer, contactId, callType, strategy, cstatus }, list = [...files];
+    const meta = { customer, contactId, callType, strategy, cstatus, auditor }, list = [...files];
     const init = list.map((f, i) => ({ id: `${i}-${Date.now()}`, name: f.name + (dur[fkey(f)] > 0 ? ` (${fmtDur(dur[fkey(f)])} min)` : ""), msg: "Waiting..." }));
     setJobs(init); setBusy(true);
     let idx = 0;
@@ -120,6 +140,9 @@ export default function AuditPage() {
           <h3>New audit</h3>
           {!active.length && <p style={{ color: "var(--bad)" }}>No active agents yet. Ask the admin to add agents in Dashboard &gt; Settings &gt; Agent mapping.</p>}
           <div className="fg">
+            <label>Auditor name<input list="audl" placeholder="Who is auditing this call?" value={auditor} onChange={(e) => setAuditor(e.target.value)} />
+              <datalist id="audl">{(S.auditors || []).map((a) => <option key={a} value={a} />)}</datalist>
+              <span style={{ fontWeight: 500, color: auditor.trim() ? "var(--good)" : "var(--mute)" }}>{auditor.trim() ? "Saved on every audit you run" : "Required"}</span></label>
             <label>Agent<input list="agl" placeholder="Start typing the agent name" value={agent} onChange={(e) => setAgent(e.target.value)} />
               <datalist id="agl">{active.map((a) => <option key={a.name} value={a.name}>{a.center} / TL: {a.tl || "-"}</option>)}</datalist>
               <span style={{ fontWeight: 500, color: ag ? "var(--good)" : "var(--mute)" }}>{ag ? `${ag.center} · TL: ${ag.tl || "-"}` : "Pick a name from the list"}</span></label>
@@ -169,7 +192,7 @@ export default function AuditPage() {
             {mine.map((h) => { const nm = (h.mistakes || []).length + (h.aiMistakes || []).length, wk = weakParams(h, S.params, S.mcfg.weakPct).length; return (
               <div key={h.ts} className="cd" onClick={() => setCur(h)}>
                 <div className="h"><div><b>{h.customer || "Customer not named"}</b><small>{h.contactId ? `Contact ID: ${h.contactId}` : "No contact ID"}</small></div><span className="score" style={{ background: colr(h.total) }}>{h.total}%</span></div>
-                <div className="cu muted">{h.rep}, {info(h).center}</div>
+                <div className="cu muted">{h.rep}, {info(h).center}{h.auditor ? ` · Auditor: ${h.auditor}` : ""}</div>
                 <div className="m">{h.durationSec ? <span>{fmtDur(h.durationSec)} min</span> : null}{audioMap[h.ts] ? <span>🎧 Listen</span> : null}<span style={{ color: nm ? "var(--bad)" : "var(--good)" }}>{nm} mistake{nm === 1 ? "" : "s"}</span><span>{wk} weak parameter{wk === 1 ? "" : "s"}</span><span>{h.outcome}</span>{(h.delayPenalty || 0) > 0 && <span style={{ color: "var(--bad)" }}>Late opening</span>}{h.mail && h.mail.agent && <span>Email sent</span>}</div>
               </div>); })}
           </div>
@@ -178,4 +201,4 @@ export default function AuditPage() {
       {cur && <Modal onClose={() => setCur(null)}><Detail r={cur} info={info(cur)} params={S.params} weakPct={S.mcfg.weakPct} taskMap={{}} audioUrl={audioMap[cur.ts]} /></Modal>}
     </div>
   );
-}
+                  }

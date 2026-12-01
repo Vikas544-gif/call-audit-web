@@ -1,14 +1,21 @@
 SALES CALL AUDIT - SETUP
 
 SEPARATE PAGES
-  /audit       Audit page: upload calls, run audits (3 calls at the same time)
+  /audit       Audit page: upload calls, run audits (3 calls at the same time).
+               The auditor types their name (saved on every audit; suggestions come
+               from Settings > Auditors)
   /dashboard   Dashboard: KPIs, charts, agent-wise report (all scores in %), summaries      (admin)
   /calls       Audited calls: every call with customer, contact ID and mistakes; "By agent" view  (admin)
                The Audited calls page has 3 views: By customer (default: all calls of one customer are ONE card; open it and pick the call by date, time and length), By call (one card per call), By agent.
                Admin can delete: "Delete" on a card (one call), "Delete all" on a customer card, or "Delete this audit" inside a call. This also removes the script, the recording and the follow-ups. It asks first and cannot be undone.
   /mistakes    AI Mistakes: mistakes the AI found on its own (not only parameters), with quote, time and fix   (admin)
   /followups   Follow-ups: what the Trainer and the TLs have to do and have done              (admin)
-  /settings    Settings: agents, centers, parameters + owners, mandatory statements, emails    (admin)
+  /agents      Agent performance: audit count, average score, pass/fail, trend per agent  (admin)
+  /auditors    Auditor performance: audits, average QA score, pass/fail per auditor       (admin)
+  /centres     Centre-wise analysis: Malad / Thane / Navi Mumbai / Pune compared          (admin)
+  /history     Audit history with auditor, agent, date and QA score; export Excel + PDF   (admin)
+  /settings    Settings: agents (single add or bulk Excel/CSV upload), auditors, centers,
+               parameters + owners, mandatory statements, emails, pass mark              (admin)
   /            Small start page with all the links
   Filters (Center, TL, Agent slicers and the rest) are shared between Dashboard and Audited calls in the same browser tab.
 

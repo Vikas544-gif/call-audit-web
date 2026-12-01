@@ -6,7 +6,7 @@ import { MCFG, OWNERS_V, DEFAULT_PARAMS, applyOwners } from "../../../lib/defaul
 
 export const dynamic = "force-dynamic";
 
-const KEYS = ["params3", "centers", "amap", "mcfg3"];
+const KEYS = ["params3", "centers", "amap", "mcfg3", "auditors"];
 
 async function readCfg() {
   const [vals] = await pipeline([["MGET", ...KEYS]]);
@@ -32,7 +32,7 @@ export async function GET(req) {
       const amap = (o.amap || []).map(({ email, tlEmail, ...rest }) => rest);
       const c = o.mcfg3 || {};
       const mcfg3 = { auto: c.auto, weakPct: c.weakPct, calib: c.calib, mand: c.mand, delayOn: c.delayOn, delaySec: c.delaySec, delayPct: c.delayPct, delayParam: c.delayParam };
-      return Response.json({ configured: true, role, params3: o.params3, centers: o.centers, amap, mcfg3 });
+      return Response.json({ configured: true, role, params3: o.params3, centers: o.centers, amap, mcfg3, auditors: o.auditors || [] });
     }
     if (role !== "admin") return Response.json({ error: "admin only" }, { status: 403 });
     const [flat] = await pipeline([["HGETALL", "audits"]]);

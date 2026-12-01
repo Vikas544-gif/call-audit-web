@@ -35,12 +35,12 @@ export function dl(name, rows) {
   a.download = name; a.click();
 }
 
-const KEYMAP = { params: "params3", centers: "centers", amap: "amap", mcfg: "mcfg3" };
+const KEYMAP = { params: "params3", centers: "centers", amap: "amap", mcfg: "mcfg3", auditors: "auditors" };
 
 // scope "audit" = audit page (config only) | "full" = dashboard (everything, admin only)
 export function useStore(scope) {
   const [st, setSt] = useState({ ready: false, locked: false, configured: true, role: "", error: "" });
-  const [params, setParams] = useState(DEFAULT_PARAMS), [centers, setCenters] = useState(CENTERS), [amap, setAmap] = useState([]), [mcfg, setMcfg] = useState(MCFG);
+  const [params, setParams] = useState(DEFAULT_PARAMS), [centers, setCenters] = useState(CENTERS), [amap, setAmap] = useState([]), [mcfg, setMcfg] = useState(MCFG), [auditors, setAuditors] = useState([]);
   const [audits, setAudits] = useState([]), [tasks, setTasks] = useState([]);
   const timers = useRef({});
 
@@ -86,6 +86,7 @@ export function useStore(scope) {
       setCenters(j.centers || CENTERS);
       setAmap(j.amap || []);
       setMcfg({ ...MCFG, ...(j.mcfg3 || {}) });
+      setAuditors(Array.isArray(j.auditors) ? j.auditors : []);
       if (scope !== "audit") {
         setAudits(fixA(j.audits));
         // bring over the agent list typed on an older version (saved in this browser)
@@ -100,11 +101,12 @@ export function useStore(scope) {
   const unlock = (p) => { setPass(p); setSt((s) => ({ ...s, ready: false })); load(); };
 
   return {
-    ...st, params, centers, amap, mcfg, audits, tasks, setAudits, setTasks, refresh, loadTasks, unlock, reload: load,
+    ...st, params, centers, amap, mcfg, auditors, audits, tasks, setAudits, setTasks, refresh, loadTasks, unlock, reload: load,
     save,
     saveParams: (v, now) => { setParams(v); return persist("params", v, now); },
     saveCenters: (v, now) => { setCenters(v); return persist("centers", v, now); },
     saveMap: (v, now) => { setAmap(v); return persist("amap", v, now); },
     saveCfg: (v, now) => { setMcfg(v); return persist("mcfg", v, now); },
+    saveAuditors: (v, now) => { setAuditors(v); return persist("auditors", v, now); },
   };
 }

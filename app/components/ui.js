@@ -131,9 +131,9 @@ export function MixBar({ data }) {
   );
 }
 
-export function HBars({ data }) {
+export function HBars({ data, onPick }) {
   if (!data.length) return <div className="empty">No data</div>;
-  return <div style={{ maxHeight: 330, overflow: "auto", paddingRight: 6 }}>{data.map((d) => <div key={d.label} className="hb"><label title={d.label}>{d.label}</label><i><s style={{ width: `${d.v}%` }} /></i><b>{d.v}%</b></div>)}</div>;
+  return <div style={{ maxHeight: 330, overflow: "auto", paddingRight: 6 }}>{data.map((d) => <div key={d.label} className={"hb" + (onPick ? " click" : "")} onClick={onPick ? () => onPick(d) : undefined}><label title={d.label}>{d.label}</label><i><s style={{ width: `${d.v}%` }} /></i><b>{d.v}%</b></div>)}</div>;
 }
 
 export function Slicer({ title, opts, sel, onChange }) {
@@ -297,7 +297,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
           <div style={{ margin: "6px 0" }}><span className="muted">Customer</span> <b>{r.customer || "-"}</b>{r.contactId ? <span><span className="muted" style={{ marginLeft: 14 }}>Contact ID</span> <b>{r.contactId}</b></span> : null}</div>
           {r.openingDelay != null && <div style={{ margin: "4px 0" }}><span className={"tag " + ((r.delayPenalty || 0) > 0 ? "bad" : "on1")}>Opening delay: {r.openingDelay}s{(r.delayPenalty || 0) > 0 ? ` (-${r.delayPenalty} points taken off the opening)` : " (OK)"}</span></div>}
           <p style={{ margin: "4px 0" }}>{r.summary}</p>
-          <small className="muted" style={{ display: "flex", gap: 14, flexWrap: "wrap" }}><span>{r.date}</span><span>{r.type}</span>{r.durationSec ? <span>{fmtDur(r.durationSec)} min</span> : null}<span>{r.file}</span></small>
+          <small className="muted" style={{ display: "flex", gap: 14, flexWrap: "wrap" }}><span>{r.date}</span><span>Auditor: <b style={{ color: "var(--text)" }}>{r.auditor || "-"}</b></span><span>{r.type}</span>{r.durationSec ? <span>{fmtDur(r.durationSec)} min</span> : null}<span>{r.file}</span></small>
         </div>
       </div>
       {audioSrc && <audio ref={audioRef} src={audioSrc} preload="metadata" style={{ display: "none" }}
@@ -373,15 +373,70 @@ export function Gate({ S, title, children }) {
   return children;
 }
 
-const NAV = [["/dashboard", "Dashboard"], ["/calls", "Audited calls"], ["/mistakes", "AI Mistakes"], ["/followups", "Follow-ups"], ["/settings", "Settings"]];
+const NAV = [["/dashboard", "Dashboard", "◈"], ["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/history", "History", "☰"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/settings", "Settings", "⚙"]];
 export function AdminNav({ active, S, sub }) {
   const sv = S.save || { s: "idle" };
   return (
     <header className="top">
-      <div className="brand"><Logo /><div><b>Sales Call Audit</b><span>{sub}</span></div></div>
-      <nav className="tabs">{NAV.map(([h, n]) => <a key={h} href={h} className={active === h ? "on" : ""}>{n}</a>)}<a href="/audit">Audit page ↗</a></nav>
+      <div className="brand"><img src="/logo.png" alt="Infinity Smart Service" className="brandlogo" /><div><b>Sales Call Audit</b><span>{sub}</span></div></div>
+      <nav className="tabs">{NAV.map(([h, n, ic]) => <a key={h} href={h} className={active === h ? "on" : ""}><i className="ni" aria-hidden="true">{ic}</i>{n}</a>)}<a href="/audit"><i className="ni" aria-hidden="true">↗</i>Audit page</a></nav>
       {sv.s !== "idle" && <span className={"tag " + (sv.s === "error" ? "bad" : sv.s === "saving" ? "warn1" : "on1")} style={{ background: "var(--card)" }}>{sv.s === "saving" ? "Saving..." : sv.s === "saved" ? "Saved ✓" : "Save failed: " + sv.msg}</span>}
       <ThemePicker />
     </header>
   );
 }
+
+// ---- Premium building blocks (performance pages) ----
+export function Stat({ icon, label, value, sub, tone, onClick }) {
+  return (
+    <div className={"kcard" + (tone ? " " + tone : "") + (onClick ? " click" : "")} onClick={onClick} role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} onKeyDown={onClick ? (e) => { if (e.key === "Enter") onClick(); } : undefined}>
+      <span className="kico" aria-hidden="true">{icon}</span>
+      <div><span className="klab">{label}</span><b className="kval">{value}</b>{sub ? <span className="ksub">{sub}</span> : null}</div>
+    </div>
+  );
+}
+
+// mini column spark: data = [{label, v}] where v is 0..100
+export function Spark({ data, weak = 60 }) {
+  if (!data.length) return <span className="muted" style={{ fontSize: 12 }}>-</span>;
+  return (
+    <span className="spark" role="img" aria-label="Score trend">
+      {data.map((d, i) => <i key={i} title={`${d.label}: ${Math.round(d.v)}%`} className={d.v < weak ? "bad" : d.v >= 80 ? "good" : ""} style={{ height: Math.max(8, Math.round(d.v * 0.36)) + "%" }} />)}
+    </span>
+  );
+}
+
+export function PassPill({ pass, fail }) {
+  const tot = pass + fail;
+  return (
+    <span className="ppill" title={`${pass} pass, ${fail} fail`}>
+      <i style={{ width: (tot ? (pass / tot) * 100 : 0) + "%" }} />
+      <b>{tot ? Math.round((pass / tot) * 100) : 0}%</b>
+    </span>
+  );
+}
+
+export function Grade({ v, weak = 60 }) {
+  if (v == null) return <span className="muted">-</span>;
+  return <span className={"grade " + (v < weak ? "bad" : v >= 80 ? "good" : "mid")}>{Math.round(v)}%</span>;
+}
+
+// ---- Click-to-open popup: summary tiles + the individual audits behind a card ----
+const dShort = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) + " " + new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, taskMap = {}, onHistory }) {
+  const [sel, setSel] = useState(null);
+  if (!pop) return null;
+  const items = [...(pop.items || [])].sort((a, b) => b.ts - a.ts);
+  if (sel) return <Modal onClose={onClose}><div className="row" style={{ marginBottom: 6 }}><button className="g" onClick={() => setSel(null)}>← Back to {pop.title}</button></div><Detail key={sel.ts} r={sel} info={info(sel)} params={params} weakPct={weakPct} taskMap={taskMap} /></Modal>;
+  return (
+    <Modal onClose={onClose}>
+      <div className="dr-h"><h2>{pop.title}</h2>{pop.sub ? <p>{pop.sub}</p> : null}</div>
+      {pop.stats && pop.stats.length > 0 && <div className="dr-s">{pop.stats.map((x, i) => <div key={i}><b>{x.v}</b><span>{x.l}</span></div>)}</div>}
+      {pop.extra}
+      <div className="row" style={{ margin: "14px 0 6px" }}><h3 style={{ margin: 0, flex: 1 }}>{items.length} audit{items.length === 1 ? "" : "s"} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>click a call to open it</span></h3>{onHistory && pop.hist ? <button className="g" onClick={() => onHistory(pop.hist)}>Open in Audit history</button> : null}</div>
+      {!items.length ? <div className="empty">No audits here.</div> : (
+        <div className="sc" style={{ maxHeight: 360 }}><table className="t"><thead><tr><th className="l">Date</th><th className="l">Agent</th><th className="l">Auditor</th><th className="l">Customer</th><th>Score</th><th>Result</th><th>Mistakes</th></tr></thead>
+          <tbody>{items.map((h) => <tr key={h.ts} className="rowlink" onClick={() => setSel(h)}><td className="l">{dShort(h.ts)}</td><td className="l"><b>{h.rep}</b></td><td className="l">{h.auditor || "-"}</td><td className="l">{h.customer || "-"}</td><td><Grade v={h.total} weak={weakPct} /></td><td><span className={"tag " + (h.total >= passMark ? "on1" : "bad")}>{h.total >= passMark ? "Pass" : "Fail"}</span></td><td>{(h.mistakes || []).length}</td></tr>)}</tbody></table></div>)}
+    </Modal>
+  );
+  }

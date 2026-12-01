@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useStore, dl, TENURES } from "../components/data";
 import { Gate, AdminNav } from "../components/ui";
 import { DEFAULT_PARAMS, DEFAULT_MAND } from "../../lib/defaults";
@@ -12,6 +12,8 @@ export default function SettingsPage() {
   const S = useStore("full");
   const { params, centers, amap, mcfg } = S;
   const [nc, setNc] = useState(""), [bulk, setBulk] = useState(""), [order, setOrder] = useState("agent-tl"), [msg, setMsg] = useState("");
+  const [nau, setNau] = useState(""), [fileMsg, setFileMsg] = useState("");
+  const fileRef = useRef(null);
   const [na, setNa] = useState({ name: "", center: "", tl: "", oo: "", tenure: TENURES[0], email: "", tlEmail: "" });
   const parsed = useMemo(() => parseMapping(bulk, order), [bulk, order]);
   const allCenters = uniqClean([...centers, ...amap.map((a) => a.center)]);
@@ -35,6 +37,24 @@ export default function SettingsPage() {
     });
     S.saveCenters(cs, true); S.saveMap(m, true);
     setBulk(""); setMsg(`Imported ${parsed.rows.length} agents: ${added} new, ${upd} updated.${parsed.skipped ? ` ${parsed.skipped} line(s) had no agent name and were skipped.` : ""}`);
+  };
+  const readAgentFile = async (f) => {
+    setFileMsg(""); setMsg("");
+    try {
+      let text = "";
+      if (/\.(xlsx|xls)$/i.test(f.name)) {
+        const XLSX = await import("xlsx");
+        const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        if (!ws) throw new Error("The file has no sheet");
+        text = XLSX.utils.sheet_to_csv(ws);
+      } else {
+        text = await f.text();
+      }
+      if (!text.trim()) throw new Error("The file is empty");
+      setBulk(text);
+      setFileMsg(`${f.name}: ${text.split(/\r?\n/).filter((l) => l.trim()).length} rows read. Check the preview below, then press Import.`);
+    } catch (e) { setFileMsg("Could not read " + f.name + ": " + (e.message || "unknown error")); }
   };
   const setP = (i, k, v) => S.saveParams(params.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const totW = params.reduce((x, p) => x + (Number(p.max) || 0), 0);
@@ -72,8 +92,14 @@ export default function SettingsPage() {
           </tbody></table></div>
           <div className="row"><span className="muted">{amap.length} agents</span><button className="g" disabled={!amap.length} onClick={() => dl("agent-mapping.csv", [["Center", "Agent Name", "TL Name", "Status", "Onboarding Officer", "Tenure", "Agent Email", "TL Email"], ...amap.map((a) => [a.center, a.name, a.tl, a.active !== false ? "Active" : "Inactive", a.oo, a.tenure, a.email, a.tlEmail])])}>Download mapping (Excel)</button></div>
 
-          <h4 style={{ marginBottom: 4 }}>Paste many agents at once from Excel</h4>
-          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Copy the rows in Excel (with the header row if you have one) and paste here. With a header row the columns are matched by their names, in any order (Center, Agent Name, TL Name, Status, Onboarding Officer, Tenure, Agent Email, TL Email). Check the preview, then press Import.</p>
+          <h4 style={{ marginBottom: 4 }}>Add many agents at once (bulk import)</h4>
+          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Upload an Excel (.xlsx) or CSV file, or copy the rows in Excel and paste them below. With a header row the columns are matched by their names, in any order (Center, Agent Name, TL Name, Status, Onboarding Officer, Tenure, Agent Email, TL Email). Check the preview, then press Import. Agents that already exist are updated, not duplicated.</p>
+          <div className="row">
+            <input ref={fileRef} className="vh" type="file" accept=".xlsx,.xls,.csv,.txt" onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) readAgentFile(f); e.target.value = ""; }} />
+            <button onClick={() => fileRef.current && fileRef.current.click()}>Upload Excel / CSV file</button>
+            <button className="g" onClick={() => dl("agent-import-template.csv", [["Center", "Agent Name", "TL Name", "Status", "Onboarding Officer", "Tenure", "Agent Email", "TL Email"], ["Thane", "Example Agent", "Example TL", "Active", "Example Officer", "0-3 Month", "agent@example.com", "tl@example.com"]])}>Download template</button>
+            {fileMsg && <span className="muted" style={{ fontSize: 13 }}>{fileMsg}</span>}
+          </div>
           <textarea style={{ width: "100%", minHeight: 100 }} value={bulk} onChange={(e) => { setBulk(e.target.value); setMsg(""); }} placeholder={"Center\tAgent Name\tTL Name\tStatus\nThane\tRahul Sharma\tAmit Patil\tActive"} />
           {bulk.trim() && (
             <div style={{ marginTop: 8 }}>
@@ -92,6 +118,21 @@ export default function SettingsPage() {
             </div>
           )}
           {msg && <p style={{ color: "var(--good)", fontWeight: 700 }}>{msg}</p>}
+        </div>
+
+        <div className="c">
+          <H3>Auditors</H3>
+          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>The people who run audits. These names appear as suggestions on the Audit page, and every audit is saved with the auditor's name so you can track auditor-wise performance.</p>
+          <div className="row">{(S.auditors || []).map((a) => <span key={a} className="tag on1" style={{ padding: "5px 10px" }}>{a} <a style={{ cursor: "pointer", marginLeft: 6 }} onClick={() => S.saveAuditors((S.auditors || []).filter((x) => x !== a), true)}>✕</a></span>)}{!(S.auditors || []).length && <span className="muted">No auditors yet.</span>}</div>
+          <div className="row"><input placeholder="Auditor name" value={nau} onChange={(e) => setNau(e.target.value)} /><button onClick={() => { const v = nau.trim(); if (v && !(S.auditors || []).some((a) => norm(a) === norm(v))) S.saveAuditors([...(S.auditors || []), v], true); setNau(""); }}>+ Add auditor</button></div>
+        </div>
+
+        <div className="c">
+          <H3>Pass mark</H3>
+          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>An audit at or above this total score counts as a pass, below it as a fail. Used in the Auditor and Agent performance pages.</p>
+          <div className="fg">
+            <label>An audit passes at (%)<input type="number" min="1" max="100" value={mcfg.passPct == null ? 70 : mcfg.passPct} onChange={(e) => S.saveCfg({ ...mcfg, passPct: Math.min(100, Math.max(1, Number(e.target.value) || 70)) })} /></label>
+          </div>
         </div>
 
         <div className="c">
