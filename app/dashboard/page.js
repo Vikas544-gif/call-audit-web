@@ -1,7 +1,7 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, mandScore, pct, TENURES } from "../components/data";
-import { Gate, AdminNav, Combo, MixBar } from "../components/ui";
+import { Gate, AdminNav, Combo, MixBar, Drill } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
 import { weakParams, ownerOf } from "../../lib/defaults";
@@ -44,6 +44,13 @@ export default function DashboardPage() {
   const wkDelta = wkData.length >= 2 ? Math.round(wkData[wkData.length - 1].avg - wkData[wkData.length - 2].avg) : null;
   const board = uniq(rows.map((r) => r.center)).map((c) => ({ center: c, tls: uniq(rows.filter((r) => r.center === c).map((r) => r.tl)).map((t) => ({ tl: t, agents: rows.filter((r) => r.center === c && r.tl === t).sort((a, b) => a.tot - b.tot) })) }));
   const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/calls"; };
+  const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
+  const [pop, setPop] = useState(null);
+  const taskMap = Object.fromEntries((S.tasks || []).map((t) => [t.id, t]));
+  const allPop = (title, items, sub, extra) => setPop({ title, sub, items, extra, stats: [{ v: items.length, l: "audits" }, { v: items.length ? Math.round(avg(items.map((h) => h.total))) + "%" : "-", l: "average score" }, { v: items.filter((h) => h.total >= passMark).length, l: "pass" }, { v: items.filter((h) => h.total < passMark).length, l: "fail" }] });
+  const agentPop = (name) => { const au = list.filter((h) => h.rep === name), i = info(au[0] || {}); allPop(name, au, `${i.center || "-"} · TL ${i.tl || "-"}`); };
+  const paramPop = (label) => allPop(label + ": calls that scored weak", list.filter((h) => h.sc[label] && (h.sc[label].s / h.sc[label].max) * 100 < weak), `Below the ${weak}% weak limit`);
+  const ownerPop = (o) => allPop("Weak parameters for " + (o === "TL" ? "team leaders" : "the Trainer"), list.filter((h) => weakOf(h).some((x) => x.owner === o)));
 
   return (
     <Gate S={S} title="Dashboard">
@@ -62,9 +69,9 @@ export default function DashboardPage() {
             {pulse.length ? pulse.map((p) => <div key={p.label} className="pb"><b>{Math.round(p.avg)}</b><i style={{ height: Math.max(6, Math.round(p.avg * 1.45)) }} /><span>{shortWk(p.label)}</span></div>) : <span style={{ opacity: 0.75, fontSize: 14 }}>No weekly data yet</span>}
           </div>
           <div className="hero-stats">
-            <div><b>{list.length}</b><span>Audits</span></div>
+            <div className="click" onClick={() => allPop("All audits in view", list)}><b>{list.length}</b><span>Audits</span></div>
             <div><b>{mAvg == null ? "-" : Math.round(mAvg) + "%"}</b><span>Mandatory statements met</span></div>
-            <div><b>{needF}</b><span>Audits needing follow-up</span></div>
+            <div className="click" onClick={() => allPop("Audits needing follow-up", list.filter((h) => weakOf(h).length))}><b>{needF}</b><span>Audits needing follow-up</span></div>
             <div><b>{pending}</b><span>Follow-ups pending</span></div>
           </div>
         </section>
@@ -80,11 +87,11 @@ export default function DashboardPage() {
           <div className="c">
             <div className="row" style={{ marginBottom: 4 }}><h3 style={{ margin: 0, flex: 1 }}>Where calls lose points</h3><span className="muted" style={{ fontSize: 13 }}>Weakest first. The line is the weak limit ({weak}%).</span></div>
             {!pw.length && <div className="empty">No data</div>}
-            <div className="prm">{pw.map((p) => <div key={p.label} className="prm-r"><span className="prm-l">{p.label}<em>{ownerOf(params, p.label) === "Trainer" ? "Trainer" : "TL"}</em></span><div className="prm-b"><i className={p.v < weak ? "bad" : p.v >= 80 ? "good" : ""} style={{ width: p.v + "%" }} /><u style={{ left: weak + "%" }} /></div><b>{p.v}%</b></div>)}</div>
+            <div className="prm">{pw.map((p) => <div key={p.label} className="prm-r click" onClick={() => paramPop(p.label)}><span className="prm-l">{p.label}<em>{ownerOf(params, p.label) === "Trainer" ? "Trainer" : "TL"}</em></span><div className="prm-b"><i className={p.v < weak ? "bad" : p.v >= 80 ? "good" : ""} style={{ width: p.v + "%" }} /><u style={{ left: weak + "%" }} /></div><b>{p.v}%</b></div>)}</div>
           </div>
           <div className="c">
             <h3>Who must act</h3>
-            <div className="act"><div><b>{ownCount.TL}</b><span>weak parameters for the team leaders</span></div><div><b>{ownCount.Trainer}</b><span>weak parameters for the Trainer</span></div></div>
+            <div className="act"><div className="click" onClick={() => ownerPop("TL")}><b>{ownCount.TL}</b><span>weak parameters for the team leaders</span></div><div className="click" onClick={() => ownerPop("Trainer")}><b>{ownCount.Trainer}</b><span>weak parameters for the Trainer</span></div></div>
             <p className="muted" style={{ margin: "10px 0 0", fontSize: 14 }}>{pending} follow-up{pending === 1 ? "" : "s"} waiting, {lt.length - pending} done. <a href="/followups" style={{ fontWeight: 600 }}>Open follow-ups</a></p>
             <h3 style={{ marginTop: 22 }}>How calls ended</h3>
             <MixBar data={stData} />
@@ -92,14 +99,14 @@ export default function DashboardPage() {
         </div>
 
         <section className="c board">
-          <div className="row" style={{ marginBottom: 0 }}><h3 style={{ margin: 0, flex: 1 }}>Team board</h3><span className="muted" style={{ fontSize: 13 }}>One tile per agent, weakest first. Click a tile to see that agent's calls.</span></div>
+          <div className="row" style={{ marginBottom: 0 }}><h3 style={{ margin: 0, flex: 1 }}>Team board</h3><span className="muted" style={{ fontSize: 13 }}>One tile per agent, weakest first. Click a tile to open that agent's calls.</span></div>
           {!board.length && <div className="empty" style={{ marginTop: 12 }}>No audits match the filters.</div>}
           <div className="bcs">{board.map((c) => (
             <div key={c.center} className="bc"><h4>{c.center}</h4>
               {c.tls.map((t) => (
                 <div key={t.tl} className="btl"><span className="btl-n">TL {t.tl || "-"}</span>
                   <div className="tiles">{t.agents.map((a) => (
-                    <button key={a.a} className={"tile " + (a.tot < weak ? "bad" : a.tot >= 80 ? "good" : "")} onClick={() => openAgent(a.a)}>
+                    <button key={a.a} className={"tile " + (a.tot < weak ? "bad" : a.tot >= 80 ? "good" : "")} onClick={() => agentPop(a.a)}>
                       <span className="tile-s">{a.tot}%</span><span className="tile-a">{a.a}</span>
                       <small>{a.n} audit{a.n === 1 ? "" : "s"}{a.delta != null ? (a.delta > 0 ? `, up ${a.delta}` : a.delta < 0 ? `, down ${Math.abs(a.delta)}` : ", no change") : ""}</small>
                     </button>))}
@@ -109,16 +116,16 @@ export default function DashboardPage() {
         </section>
 
         <div className="gr4">
-          <div className="ch"><h4>Call types</h4><MixBar data={ctData} /></div>
-          <div className="ch"><h4>Strategy used</h4><MixBar data={sgData} /></div>
-          <div className="ch"><h4>Change since the last call</h4><MixBar data={imData} /></div>
-          <div className="ch"><h4>Follow-up status</h4><MixBar data={[{ label: "Done", n: lt.length - pending }, { label: "Pending", n: pending }].filter((x) => x.n)} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Call types</h4><MixBar data={ctData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Strategy used</h4><MixBar data={sgData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Change since the last call</h4><MixBar data={imData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Follow-up status</h4><MixBar data={[{ label: "Done", n: lt.length - pending }, { label: "Pending", n: pending }].filter((x) => x.n)} /></div>
         </div>
 
         <div className="gr">
-          <div className="ch"><h4>Weekly audits and average score</h4><Combo data={wkData} /></div>
-          <div className="ch"><h4>Team leader: audits and average score</h4><Combo data={tlData} /></div>
-          <div className="ch"><h4>Tenure: audits and average score</h4><Combo data={tnData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Weekly audits and average score</h4><Combo data={wkData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Team leader: audits and average score</h4><Combo data={tlData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Tenure: audits and average score</h4><Combo data={tnData} /></div>
         </div>
 
         <div className="c">
@@ -147,6 +154,7 @@ export default function DashboardPage() {
         )}
         <p className="muted noprint" style={{ marginTop: 16 }}>To see the individual calls, their mistakes and the recordings, open <a href="/calls" style={{ fontWeight: 600 }}>Audited calls</a>.</p>
       </div>
+      <Drill pop={pop} onClose={() => setPop(null)} info={info} params={params} weakPct={weak} passMark={passMark} taskMap={Object.fromEntries(tasks.map((t) => [t.id, t]))} onHistory={null} />
     </Gate>
   );
 }
