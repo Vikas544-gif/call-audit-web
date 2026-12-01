@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { useStore, api, getPass, nextTs, colr, fmtDur, CTYPES, STRATS, STATUSES } from "../components/data";
-import { Lock, Setup, Logo, ThemePicker, Modal, Detail } from "../components/ui";
+import { Lock, Setup, Logo, ThemePicker, Modal, Detail, Skl } from "../components/ui";
 import { mandList, weakParams } from "../../lib/defaults";
 import { composeAudit } from "../../lib/compose";
 
@@ -124,7 +124,7 @@ export default function AuditPage() {
     setBusy(false); setFiles([]); setFileKey((k) => k + 1); setCustomer(""); setContactId("");
   };
 
-  if (!S.ready) return <div className="lock">Loading...</div>;
+  if (!S.ready) return <Skl />;
   if (S.locked) return <Lock title="Audit page" wrong={S.wrong} onUnlock={S.unlock} />;
   if (!S.configured || S.error) return <Setup error={S.error} />;
 
@@ -201,4 +201,4 @@ export default function AuditPage() {
       {cur && <Modal onClose={() => setCur(null)}><Detail r={cur} info={info(cur)} params={S.params} weakPct={S.mcfg.weakPct} taskMap={{}} audioUrl={audioMap[cur.ts]} /></Modal>}
     </div>
   );
-                  }
+              }
