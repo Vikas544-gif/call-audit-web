@@ -139,19 +139,54 @@ async function cleanOld() {
   } catch {}
 }
 
+// Earlier audited calls of the SAME customer (contact ID first, then the normalized name), oldest last-3.
+async function prevCalls(customer, contactId) {
+  const cid = String(contactId || "").trim().toLowerCase();
+  const nm = String(customer || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!cid && !nm) return [];
+  try {
+    const [flat] = await pipeline([["HGETALL", "audits"]]);
+    const out = [];
+    for (let i = 1; i < (flat || []).length; i += 2) {
+      const a = parse(flat[i]);
+      if (!a || !a.ts) continue;
+      const k1 = String(a.contactId || "").trim().toLowerCase();
+      const k2 = String(a.customer || "").trim().toLowerCase().replace(/\s+/g, " ");
+      if ((cid && k1 === cid) || (!cid && nm && k2 === nm)) out.push(a);
+    }
+    out.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    return out.slice(-3);
+  } catch { return []; }
+}
+
 export async function POST(req) {
   if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
   try {
-    const { transcript, callType, params, mand } = await req.json();
+    const { transcript, callType, params, mand, customer, contactId, combined } = await req.json();
     if (!transcript || transcript.length < 40) throw new Error("The call script is empty");
     const plist = Array.isArray(params) && params.length ? params : [{ label: "OVERALL", max: 10 }];
     const mlist = Array.isArray(mand) ? mand.filter(Boolean).slice(0, 30) : [];
+    const isComb = !!(combined && combined.count > 1);
+    // combined audits hold several calls, so the usual 1-call caps would cut them off
+    const cap = isComb ? 350000 : 100000, keepT = isComb ? 450000 : 150000;
     const id = newId();
+    // a repeat call to the same customer is scored as a follow-up: the AI gets the earlier calls'
+    // context and must not expect a fresh greeting/introduction (the relationship already exists)
+    const prev = await prevCalls(customer, contactId);
+    const followup = prev.length ? { n: prev.length + 1, prev: prev.map((a) => ({ ts: a.ts, date: (a.date || "").split(",")[0], total: a.total, outcome: a.outcome || "" })) } : null;
+    const fu = !prev.length ? "" : `
+IMPORTANT - THIS IS FOLLOW-UP CALL #${prev.length + 1} TO THE SAME CUSTOMER. Earlier call(s) with them:
+${prev.map((a, i) => `${i + 1}. ${(a.date || "").split(",")[0]}: score ${a.total}%, outcome ${a.outcome || "-"}. Summary: ${String(a.summary || "").replace(/\s+/g, " ").slice(0, 300)}`).join("\n")}
+The agent and the customer already know each other. Score every opening/greeting/introduction parameter for a FOLLOW-UP call: a short warm reconnect earns full marks. Never expect a fresh self-introduction or company introduction, and never list a missing fresh opening as a mistake.
+`;
+    const ch = !isComb ? "" : `
+IMPORTANT - THIS SCRIPT CONTAINS ${combined.count} SEPARATE CALLS BETWEEN THE SAME AGENT AND THE SAME CUSTOMER, IN TIME ORDER (CALL 1 is the first contact). Judge them as ONE continuous relationship and give ONE overall assessment across all the calls together. Calls after CALL 1 are follow-ups: the agent and the customer already know each other, so never expect a fresh greeting or self/company introduction on a later call, and never list a missing fresh opening on a later call as a mistake. Whenever you mention a mistake, quote, strength or tip, say which call it belongs to (CALL 1, CALL 2, ...).
+`;
     const job = {
-      status: "running", tries: 0, lease: 0, made: Date.now(),
+      status: "running", tries: 0, lease: 0, made: Date.now(), followup,
       // ~100k chars covers a full 1-hour call with timestamps; Gemini and the backups all take far more
-      prompt: `${buildPrompt(plist, mlist)}\nCall type: ${callType}\n\nSCRIPT:\n${String(transcript).slice(0, 100000)}`,
-      transcript: String(transcript).slice(0, 150000),
+      prompt: `${buildPrompt(plist, mlist)}\n${fu}${ch}\nCall type: ${callType}\n\nSCRIPT:\n${String(transcript).slice(0, cap)}`,
+      transcript: String(transcript).slice(0, keepT),
     };
     await pipeline([["HSET", "ajobs", id, JSON.stringify(job)], ["ZADD", "ajobs_exp", String(Date.now() + DAY), id]]);
     await cleanOld();
@@ -235,9 +270,10 @@ export async function GET(req) {
       try { result = JSON.parse(m[0]); } catch { throw new Error(finish === "MAX_TOKENS" ? "The AI answer was cut off (very long call). Please try again." : "The AI answer was not readable, please try again"); }
       const script = relabel(job.transcript, result.agentSpeaker);
       const verified = verifyAll(result, script);
-      await finishJob(id, job, verified, script);
+      const merged = job.followup ? { ...verified, followup: job.followup } : verified;
+      await finishJob(id, job, merged, script);
       await pipeline([["HDEL", "aflight", id]]);
-      return Response.json({ status: "completed", result: verified, transcript: script });
+      return Response.json({ status: "completed", result: merged, transcript: script });
     } catch (e) {
       await pipeline([["HDEL", "aflight", id]]);
       job.lease = 0; // this try is over: let the next poll retry as soon as the cooldown allows
