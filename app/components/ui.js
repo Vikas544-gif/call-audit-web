@@ -373,13 +373,13 @@ export function Gate({ S, title, children }) {
   return children;
 }
 
-const NAV = [["/dashboard", "Dashboard"], ["/agents", "Agents"], ["/auditors", "Auditors"], ["/centres", "Centres"], ["/history", "History"], ["/calls", "Audited calls"], ["/mistakes", "AI Mistakes"], ["/followups", "Follow-ups"], ["/settings", "Settings"]];
+const NAV = [["/dashboard", "Dashboard", "◈"], ["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/history", "History", "☰"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/settings", "Settings", "⚙"]];
 export function AdminNav({ active, S, sub }) {
   const sv = S.save || { s: "idle" };
   return (
     <header className="top">
       <div className="brand"><Logo /><div><b>Sales Call Audit</b><span>{sub}</span></div></div>
-      <nav className="tabs">{NAV.map(([h, n]) => <a key={h} href={h} className={active === h ? "on" : ""}>{n}</a>)}<a href="/audit">Audit page ↗</a></nav>
+      <nav className="tabs">{NAV.map(([h, n, ic]) => <a key={h} href={h} className={active === h ? "on" : ""}><i className="ni" aria-hidden="true">{ic}</i>{n}</a>)}<a href="/audit"><i className="ni" aria-hidden="true">↗</i>Audit page</a></nav>
       {sv.s !== "idle" && <span className={"tag " + (sv.s === "error" ? "bad" : sv.s === "saving" ? "warn1" : "on1")} style={{ background: "var(--card)" }}>{sv.s === "saving" ? "Saving..." : sv.s === "saved" ? "Saved ✓" : "Save failed: " + sv.msg}</span>}
       <ThemePicker />
     </header>
@@ -419,4 +419,4 @@ export function PassPill({ pass, fail }) {
 export function Grade({ v, weak = 60 }) {
   if (v == null) return <span className="muted">-</span>;
   return <span className={"grade " + (v < weak ? "bad" : v >= 80 ? "good" : "mid")}>{Math.round(v)}%</span>;
-        }
+}
