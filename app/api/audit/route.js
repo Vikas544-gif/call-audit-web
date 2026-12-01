@@ -78,9 +78,45 @@ async function askGeminiOnce(prompt, model, variant) {
   }
 }
 
+// Backup AIs (free tiers, OpenAI-compatible). When Gemini is busy, each of these is tried in turn.
+// A provider joins the chain only when its key is set in Vercel env - no key, no calls.
+function backups() {
+  const b = [];
+  if (process.env.GROQ_API_KEY) b.push({ name: "Groq", base: process.env.GROQ_BASE || "https://api.groq.com/openai/v1", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" });
+  if (process.env.OPENROUTER_API_KEY) b.push({ name: "OpenRouter", base: process.env.OPENROUTER_BASE || "https://openrouter.ai/api/v1", key: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "openai/gpt-oss-120b:free" });
+  if (process.env.MISTRAL_API_KEY) b.push({ name: "Mistral", base: process.env.MISTRAL_BASE || "https://api.mistral.ai/v1", key: process.env.MISTRAL_API_KEY, model: process.env.MISTRAL_MODEL || "mistral-small-latest" });
+  return b;
+}
+async function askBackupOnce(p, prompt, budgetMs) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), Math.max(8000, budgetMs));
+  try {
+    const gr = await fetch(`${p.base}/chat/completions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${p.key}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: p.model, temperature: 0.2, max_tokens: 7000, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }),
+      signal: ctrl.signal,
+    });
+    const gj = await gr.json().catch(() => null);
+    if (!gr.ok) {
+      const e = new Error(`${p.name}: ` + ((gj && gj.error && (gj.error.message || gj.error)) || "error " + gr.status));
+      if (gr.status === 429 || gr.status >= 500) e.transient = true;
+      throw e;
+    }
+    const ch = gj.choices && gj.choices[0];
+    return { text: (ch && ch.message && ch.message.content) || "", finish: ch && ch.finish_reason === "length" ? "MAX_TOKENS" : null };
+  } catch (e) {
+    if (e.name === "AbortError") { const t = new Error(`${p.name} took too long`); t.transient = true; throw t; }
+    throw e;
+  } finally {
+    clearTimeout(to);
+  }
+}
+
 // Each failed try moves to the next model/thinking combination, then starts over.
 function plan() {
-  const models = [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.6-flash"];
+  const models = [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]; // lite has the biggest free quota: the reliable workhorse
+
   const mode = process.env.GEMINI_THINKING || "low";
   const variants = mode === "default" ? [null] : mode === "off" ? [{ thinkingBudget: 0 }, null] : [{ thinkingLevel: "low" }, { thinkingBudget: 0 }, null];
   const out = [];
@@ -164,13 +200,35 @@ export async function GET(req) {
     const steps = plan();
     const step = steps[job.tries % steps.length];
     try {
-      const gj = await askGeminiOnce(job.prompt, step.model, step.variant);
-      const cand = gj.candidates && gj.candidates[0];
-      const text = ((cand && cand.content && cand.content.parts) || []).map((p) => p.text || "").join("").replace(/```json|```/g, "");
+      const t0 = Date.now();
+      let text, finish;
+      try {
+        const gj = await askGeminiOnce(job.prompt, step.model, step.variant);
+        const cand = gj.candidates && gj.candidates[0];
+        text = ((cand && cand.content && cand.content.parts) || []).map((p) => p.text || "").join("").replace(/```json|```/g, "");
+        finish = cand && cand.finishReason;
+      } catch (e1) {
+        // Gemini busy/overloaded and answered quickly? Walk the backup AI chain inside the same request (stays under the 60s limit).
+        let done = false;
+        if (e1.transient) {
+          for (const p of backups()) {
+            const left = 55000 - (Date.now() - t0);
+            if (left < 12000) break; // not enough time for one more bounded try
+            try {
+              const g2 = await askBackupOnce(p, job.prompt, left);
+              text = String(g2.text || "").replace(/```json|```/g, "");
+              finish = g2.finish;
+              done = true;
+              break;
+            } catch (e2) { e1 = e1; } // this backup failed too: try the next one
+          }
+        }
+        if (!done) throw e1;
+      }
       const m = text.match(/\{[\s\S]*\}/);
       if (!m) throw new Error("The AI gave no answer, please try again");
       let result;
-      try { result = JSON.parse(m[0]); } catch { throw new Error(cand && cand.finishReason === "MAX_TOKENS" ? "The AI answer was cut off (very long call). Please try again." : "The AI answer was not readable, please try again"); }
+      try { result = JSON.parse(m[0]); } catch { throw new Error(finish === "MAX_TOKENS" ? "The AI answer was cut off (very long call). Please try again." : "The AI answer was not readable, please try again"); }
       const script = relabel(job.transcript, result.agentSpeaker);
       const verified = verifyAll(result, script);
       await finishJob(id, job, verified, script);
