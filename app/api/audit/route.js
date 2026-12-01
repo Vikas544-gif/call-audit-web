@@ -180,8 +180,10 @@ export async function GET(req) {
     if (job.cool && Date.now() < job.cool) return Response.json({ status: "running", waiting: true, ...prog });
 
     // global gate: only MAX_FLIGHT AI calls in flight across every user
+    // (HGETALL answers a flat [field, value, field, value...] list, not JSON - parse it by hand)
     const [flightRaw] = await pipeline([["HGETALL", "aflight"]]);
-    const flight = parse(flightRaw) || {};
+    const flight = {};
+    for (let i = 1; i < (flightRaw || []).length; i += 2) flight[String(flightRaw[i - 1])] = Number(flightRaw[i]);
     const nowF = Date.now();
     const alive = Object.entries(flight).filter(([, v]) => Number(v) > nowF);
     const stale = Object.keys(flight).filter((k) => !(Number(flight[k]) > nowF));
@@ -209,7 +211,7 @@ export async function GET(req) {
         finish = cand && cand.finishReason;
       } catch (e1) {
         // Gemini busy/overloaded and answered quickly? Walk the backup AI chain inside the same request (stays under the 60s limit).
-        let done = false;
+        let done = false, bErr = null;
         if (e1.transient) {
           for (const p of backups()) {
             const left = 55000 - (Date.now() - t0);
@@ -220,10 +222,10 @@ export async function GET(req) {
               finish = g2.finish;
               done = true;
               break;
-            } catch (e2) { e1 = e1; } // this backup failed too: try the next one
+            } catch (e2) { bErr = e2; } // this backup failed too: try the next one
           }
         }
-        if (!done) throw e1;
+        if (!done) { if (bErr) e1.message = e1.message + " | backup AI also busy: " + bErr.message; throw e1; }
       }
       const m = text.match(/\{[\s\S]*\}/);
       if (!m) throw new Error("The AI gave no answer, please try again");
