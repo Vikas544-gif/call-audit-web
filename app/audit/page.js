@@ -21,6 +21,7 @@ export default function AuditPage() {
   const [auditor, setAuditor] = useState("");
   const [callType, setCallType] = useState(CTYPES[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto");
   const [files, setFiles] = useState([]), [fileKey, setFileKey] = useState(0), [jobs, setJobs] = useState([]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [combine, setCombine] = useState(true);
   const [mine, setMine] = useState([]), [cur, setCur] = useState(null), [drag, setDrag] = useState(false);
   const urls = useRef({}), [dur, setDur] = useState({}), [audioMap, setAudioMap] = useState({});
 
@@ -54,42 +55,52 @@ export default function AuditPage() {
   const ag = active.find((a) => a.name.trim().toLowerCase() === agent.trim().toLowerCase());
   const info = (h) => S.amap.find((a) => a.name.toLowerCase() === h.rep.toLowerCase()) || { center: h.center || "-", tl: h.tl || "-" };
 
-  // upload -> transcribe (the browser asks every second) -> AI scoring -> save -> emails in the background
+  // upload -> transcribe (the browser asks every second until the text is back)
+  const transcribeOne = async (f, id, el) => {
+    setJob(id, { msg: "Uploading..." });
+    const blob = await upload(`calls/${Date.now()}-${f.name}`, f, { access: "public", handleUploadUrl: "/api/upload", clientPayload: getPass() });
+    setJob(id, { msg: "Transcribing... 0s" });
+    const st = await api("/api/transcribe", { method: "POST", body: JSON.stringify({ url: blob.url }) });
+    const sj = await safeJson(st);
+    if (!st.ok) throw new Error(sj.error || "Could not start the transcription");
+    let transcript = null, kept = false;
+    for (let i = 0; i < 700 && !transcript; i++) {
+      await sleep(i < 5 ? 1000 : i < 25 ? 2000 : 3000); // quick at first, then calmer (fewer server calls on long calls)
+      const pr = await api("/api/transcribe?id=" + encodeURIComponent(sj.id));
+      const pj = await safeJson(pr);
+      if (!pr.ok) throw new Error(pj.error || "Transcription failed");
+      if (pj.status === "error") throw new Error(pj.error || "Transcription failed");
+      if (pj.status === "completed") { transcript = pj.transcript; kept = !!pj.kept; } else setJob(id, { msg: `Transcribing... ${el()}` });
+    }
+    if (!transcript) throw new Error("Transcription is taking too long");
+    return { transcript, sj, kept };
+  };
+
+  // ask the AI once, until the scoring job is done
+  const scoreText = async (text, meta, params, mcfg, extra) => {
+    const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript: text, callType: meta.callType, params, mand: mandList(mcfg.mand), customer: meta.customer, contactId: meta.contactId, ...extra }) });
+    const started = await safeJson(res);
+    if (!res.ok) throw new Error(started.error || "Audit failed");
+    // scoring runs as a small job so long calls never hit the server time limit - we ask until it is done
+    for (let i = 0; i < 900; i++) {
+      await sleep(i < 3 ? 1000 : 2500);
+      const gr = await api("/api/audit?id=" + encodeURIComponent(started.id));
+      const gj = await safeJson(gr);
+      if (!gr.ok) throw new Error(gj.error || "Audit failed");
+      if (gj.status === "error") throw new Error(gj.error || "Audit failed");
+      if (gj.status === "completed") return gj;
+    }
+    throw new Error("Scoring is taking too long, please try again");
+  };
+
+  // upload -> transcribe -> AI scoring -> save -> emails in the background
   const processOne = async (f, id, meta0, agt, params, mcfg) => {
     const meta = { ...meta0, durationSec: dur[fkey(f)] > 0 ? Math.round(dur[fkey(f)]) : null };
     const t0 = Date.now(), el = () => Math.round((Date.now() - t0) / 1000) + "s";
     try {
-      setJob(id, { msg: "Uploading..." });
-      const blob = await upload(`calls/${Date.now()}-${f.name}`, f, { access: "public", handleUploadUrl: "/api/upload", clientPayload: getPass() });
-      setJob(id, { msg: "Transcribing... 0s" });
-      const st = await api("/api/transcribe", { method: "POST", body: JSON.stringify({ url: blob.url }) });
-      const sj = await safeJson(st);
-      if (!st.ok) throw new Error(sj.error || "Could not start the transcription");
-      let transcript = null, kept = false;
-      for (let i = 0; i < 700 && !transcript; i++) {
-        await sleep(i < 5 ? 1000 : i < 25 ? 2000 : 3000); // quick at first, then calmer (fewer server calls on long calls)
-        const pr = await api("/api/transcribe?id=" + encodeURIComponent(sj.id));
-        const pj = await safeJson(pr);
-        if (!pr.ok) throw new Error(pj.error || "Transcription failed");
-        if (pj.status === "error") throw new Error(pj.error || "Transcription failed");
-        if (pj.status === "completed") { transcript = pj.transcript; kept = !!pj.kept; } else setJob(id, { msg: `Transcribing... ${el()}` });
-      }
-      if (!transcript) throw new Error("Transcription is taking too long");
+      const { transcript, sj, kept } = await transcribeOne(f, id, el);
       setJob(id, { msg: `Scoring... ${el()}` });
-      const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript, callType: meta.callType, params, mand: mandList(mcfg.mand) }) });
-      const started = await safeJson(res);
-      if (!res.ok) throw new Error(started.error || "Audit failed");
-      // scoring runs as a small job so long calls never hit the server time limit - we ask until it is done
-      let j = null;
-      for (let i = 0; i < 900 && !j; i++) {
-        await sleep(i < 3 ? 1000 : 2500);
-        const gr = await api("/api/audit?id=" + encodeURIComponent(started.id));
-        const gj = await safeJson(gr);
-        if (!gr.ok) throw new Error(gj.error || "Audit failed");
-        if (gj.status === "error") throw new Error(gj.error || "Audit failed");
-        if (gj.status === "completed") j = gj; else setJob(id, { msg: `Scoring... ${el()}` });
-      }
-      if (!j) throw new Error("Scoring is taking too long, please try again");
+      const j = await scoreText(transcript, meta, params, mcfg);
       const r = composeAudit({ res: j.result, ag: agt, file: f.name, meta, params, mcfg, transcript: j.transcript, ts: nextTs(), date: new Date().toLocaleString("en-GB") });
       setJob(id, { msg: "Saving..." });
       const sr = await api("/api/store", { method: "POST", body: JSON.stringify({ action: "audit", audit: r, transcript: j.transcript, audioId: kept ? sj.id : undefined }) });
@@ -98,7 +109,7 @@ export default function AuditPage() {
       const saved = sv.audit;
       addMine({ ...saved, transcript: j.transcript });
       if (urls.current[fkey(f)]) setAudioMap((m) => ({ ...m, [saved.ts]: urls.current[fkey(f)] }));
-      setJob(id, { msg: `Done in ${el()}`, done: true, score: saved.total, ts: saved.ts });
+      setJob(id, { msg: `Done in ${el()}${r.followup ? ` - follow-up call #${r.followup.n} of this customer` : ""}`, done: true, score: saved.total, ts: saved.ts });
       if (mcfg.auto) {
         // the result is already on screen; the emails go out in the background
         api("/api/notify", { method: "POST", body: JSON.stringify({ audit: saved, mode: "all" }) })
@@ -106,6 +117,53 @@ export default function AuditPage() {
           .catch((e) => patchMine(saved.ts, { mail: { err: e.message } }));
       }
     } catch (e) { setJob(id, { msg: e.message, error: true }); }
+  };
+
+  // several recordings of the SAME customer in one go: transcribe each, then ONE combined audit
+  // (one score + one report over the whole conversation arc; every recording stays playable)
+  const processCombined = async (list, rows, meta0, agt, params, mcfg) => {
+    const t0 = Date.now(), el = () => Math.round((Date.now() - t0) / 1000) + "s";
+    const scoreRow = rows[rows.length - 1];
+    try {
+      const parts = new Array(list.length);
+      let idx = 0;
+      const worker = async () => {
+        while (idx < list.length) {
+          const i = idx++;
+          try {
+            parts[i] = await transcribeOne(list[i], rows[i].id, el);
+            setJob(rows[i].id, { msg: `Transcribed in ${el()}`, done: true });
+          } catch (e) { setJob(rows[i].id, { msg: e.message, error: true }); throw e; }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(2, list.length) }, worker));
+      const n = list.length, names = list.map((f) => f.name);
+      const text = parts.map((p, i) => `===== CALL ${i + 1} of ${n} - ${names[i]} =====\n${p.transcript}`).join("\n\n");
+      setJob(scoreRow.id, { msg: `Scoring all ${n} calls together... ${el()}` });
+      const j = await scoreText(text, meta0, params, mcfg, { combined: { count: n, files: names } });
+      const dsum = list.reduce((x, f) => x + (dur[fkey(f)] > 0 ? Math.round(dur[fkey(f)]) : 0), 0);
+      const meta = { ...meta0, durationSec: dsum || null };
+      const r = composeAudit({ res: j.result, ag: agt, file: `${n} calls combined`, meta, params, mcfg, transcript: j.transcript, ts: nextTs(), date: new Date().toLocaleString("en-GB") });
+      const audioIds = [];
+      r.clips = [];
+      parts.forEach((p, i) => {
+        if (!p.kept) return;
+        r.clips.push({ key: String(r.ts) + (r.clips.length ? "-" + (r.clips.length + 1) : ""), name: names[i] });
+        audioIds.push(p.sj.id);
+      });
+      setJob(scoreRow.id, { msg: "Saving..." });
+      const sr = await api("/api/store", { method: "POST", body: JSON.stringify({ action: "audit", audit: r, transcript: j.transcript, audioIds }) });
+      const sv = await safeJson(sr);
+      if (!sr.ok) throw new Error(sv.error || "Could not save the audit");
+      const saved = sv.audit;
+      addMine({ ...saved, transcript: j.transcript });
+      setJob(scoreRow.id, { msg: `Done in ${el()} - one combined audit of ${n} calls${r.followup ? ` (this customer had ${r.followup.n - 1} earlier)` : ""}`, done: true, score: saved.total, ts: saved.ts });
+      if (mcfg.auto) {
+        api("/api/notify", { method: "POST", body: JSON.stringify({ audit: saved, mode: "all" }) })
+          .then(async (nr) => { const nj = await safeJson(nr); patchMine(saved.ts, nr.ok ? { mail: nj.mail, tasks: nj.tasks } : { mail: { err: nj.error || "Email failed" } }); })
+          .catch((e) => patchMine(saved.ts, { mail: { err: e.message } }));
+      }
+    } catch (e) { setJob(scoreRow.id, { msg: e.message, error: true }); }
   };
 
   const run = async () => {
@@ -116,11 +174,18 @@ export default function AuditPage() {
     try { localStorage.setItem("caaud", auditor.trim()); } catch {}
     if (!files.length) return;
     const meta = { customer, contactId, callType, strategy, cstatus, auditor }, list = [...files];
-    const init = list.map((f, i) => ({ id: `${i}-${Date.now()}`, name: f.name + (dur[fkey(f)] > 0 ? ` (${fmtDur(dur[fkey(f)])} min)` : ""), msg: "Waiting..." }));
+    const doComb = combine && list.length > 1;
+    const rowOf = (f, i) => ({ id: `${i}-${Date.now()}`, name: (doComb ? `Call ${i + 1}: ` : "") + f.name + (dur[fkey(f)] > 0 ? ` (${fmtDur(dur[fkey(f)])} min)` : ""), msg: "Waiting..." });
+    const init = list.map(rowOf);
+    if (doComb) init.push({ id: "comb-" + Date.now(), name: `Combined audit (one score for all ${list.length} calls)`, msg: "Waiting for the calls..." });
     setJobs(init); setBusy(true);
-    let idx = 0;
-    const worker = async () => { while (idx < list.length) { const i = idx++; await processOne(list[i], init[i].id, meta, ag, S.params, S.mcfg); } };
-    await Promise.all(Array.from({ length: Math.min(POOL, list.length) }, worker));
+    if (doComb) {
+      await processCombined(list, init, meta, ag, S.params, S.mcfg);
+    } else {
+      let idx = 0;
+      const worker = async () => { while (idx < list.length) { const i = idx++; await processOne(list[i], init[i].id, meta, ag, S.params, S.mcfg); } };
+      await Promise.all(Array.from({ length: Math.min(POOL, list.length) }, worker));
+    }
     setBusy(false); setFiles([]); setFileKey((k) => k + 1); setCustomer(""); setContactId("");
   };
 
@@ -169,8 +234,13 @@ export default function AuditPage() {
                   {urls.current[k] ? <audio controls preload="metadata" src={urls.current[k]} style={{ width: "100%" }} /> : null}
                 </div>); })}
             </div>)}
+          {files.length > 1 && (
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 10, fontSize: 14, cursor: "pointer" }}>
+              <input type="checkbox" checked={combine} onChange={(e) => setCombine(e.target.checked)} disabled={busy} style={{ marginTop: 3 }} />
+              <span><b>One combined audit</b> - all calls are scored TOGETHER as one conversation (one score + one report). Best for several calls of the same customer: follow-up calls are understood in context, so a missing fresh greeting on a later call costs nothing. Every recording stays playable inside the audit. Calls are scored in the order listed above (top = first call).</span>
+            </label>)}
           <div style={{ marginTop: 10 }}><button disabled={busy || !files.length} onClick={run}>{busy ? "Running..." : `Run audit${files.length ? ` (${files.length} ${files.length === 1 ? "call" : "calls"})` : ""}`}</button>
-            {files.length > 1 && <span className="muted" style={{ marginLeft: 10, fontSize: 13 }}>{POOL} calls run at the same time. All files get the customer details above.</span>}</div>
+            {files.length > 1 && !combine && <span className="muted" style={{ marginLeft: 10, fontSize: 13 }}>{POOL} calls run at the same time. All files get the customer details above.</span>}</div>
           {err && <p style={{ color: "var(--bad)" }}>{err}</p>}
         </div>
 
@@ -201,4 +271,4 @@ export default function AuditPage() {
       {cur && <Modal onClose={() => setCur(null)}><Detail r={cur} info={info(cur)} params={S.params} weakPct={S.mcfg.weakPct} taskMap={{}} audioUrl={audioMap[cur.ts]} /></Modal>}
     </div>
   );
-              }
+    }
