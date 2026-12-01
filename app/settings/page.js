@@ -97,7 +97,7 @@ export default function SettingsPage() {
           <div className="row">
             <input ref={fileRef} className="vh" type="file" accept=".xlsx,.xls,.csv,.txt" onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) readAgentFile(f); e.target.value = ""; }} />
             <button onClick={() => fileRef.current && fileRef.current.click()}>Upload Excel / CSV file</button>
-            <button className="g" onClick={() => dl("agent-import-template.csv", [["Center", "Agent Name", "TL Name", "Status", "Onboarding Officer", "Tenure", "Agent Email", "TL Email"], ["Thane", "Rahul Sharma", "Amit Patil", "Active", "Priya Nair", "0-3 Month", "rahul@example.com", "amit@example.com"]])}>Download template</button>
+            <button className="g" onClick={() => dl("agent-import-template.csv", [["Center", "Agent Name", "TL Name", "Status", "Onboarding Officer", "Tenure", "Agent Email", "TL Email"], ["Thane", "Example Agent", "Example TL", "Active", "Example Officer", "0-3 Month", "agent@example.com", "tl@example.com"]])}>Download template</button>
             {fileMsg && <span className="muted" style={{ fontSize: 13 }}>{fileMsg}</span>}
           </div>
           <textarea style={{ width: "100%", minHeight: 100 }} value={bulk} onChange={(e) => { setBulk(e.target.value); setMsg(""); }} placeholder={"Center\tAgent Name\tTL Name\tStatus\nThane\tRahul Sharma\tAmit Patil\tActive"} />
@@ -124,7 +124,7 @@ export default function SettingsPage() {
           <H3>Auditors</H3>
           <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>The people who run audits. These names appear as suggestions on the Audit page, and every audit is saved with the auditor's name so you can track auditor-wise performance.</p>
           <div className="row">{(S.auditors || []).map((a) => <span key={a} className="tag on1" style={{ padding: "5px 10px" }}>{a} <a style={{ cursor: "pointer", marginLeft: 6 }} onClick={() => S.saveAuditors((S.auditors || []).filter((x) => x !== a), true)}>✕</a></span>)}{!(S.auditors || []).length && <span className="muted">No auditors yet.</span>}</div>
-          <div className="row"><input placeholder="Auditor name (e.g. Sneha Kulkarni)" value={nau} onChange={(e) => setNau(e.target.value)} /><button onClick={() => { const v = nau.trim(); if (v && !(S.auditors || []).some((a) => norm(a) === norm(v))) S.saveAuditors([...(S.auditors || []), v], true); setNau(""); }}>+ Add auditor</button></div>
+          <div className="row"><input placeholder="Auditor name" value={nau} onChange={(e) => setNau(e.target.value)} /><button onClick={() => { const v = nau.trim(); if (v && !(S.auditors || []).some((a) => norm(a) === norm(v))) S.saveAuditors([...(S.auditors || []), v], true); setNau(""); }}>+ Add auditor</button></div>
         </div>
 
         <div className="c">
