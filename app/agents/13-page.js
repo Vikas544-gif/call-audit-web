@@ -1,0 +1,92 @@
+"use client";
+import { useEffect } from "react";
+import { useStore, avg, rd, uniq, pct } from "../components/data";
+import { Gate, AdminNav, Stat, Spark, PassPill, Grade, HBars } from "../components/ui";
+import { FilterBar, useFilters } from "../components/filters";
+import { infoOf } from "../../lib/filters";
+
+const dayOf = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+
+export default function AgentsPage() {
+  const S = useStore("full");
+  const F = useFilters(S);
+  const { amap, mcfg } = S;
+  const list = F.V.list;
+  const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
+  const weak = mcfg.weakPct;
+
+  useEffect(() => {
+    if (!S.configured || S.locked) return;
+    const t = setInterval(() => S.refresh(), 45000);
+    return () => clearInterval(t);
+  }, [S.configured, S.locked]);
+
+  const rows = uniq(list.map((h) => h.rep)).map((a) => {
+    const au = list.filter((h) => h.rep === a).sort((x, y) => x.ts - y.ts);
+    const i = infoOf(amap, au[au.length - 1]);
+    const pass = au.filter((h) => h.total >= passMark).length;
+    const lastTwo = au.slice(-2);
+    return {
+      a, center: i.center, tl: i.tl, active: i.active, n: au.length,
+      avg: rd(avg(au.map((h) => h.total)) || 0),
+      pass, fail: au.length - pass,
+      best: Math.max(...au.map((h) => h.total)),
+      delta: lastTwo.length === 2 ? lastTwo[1].total - lastTwo[0].total : null,
+      last: au[au.length - 1].ts,
+      spark: au.slice(-8).map((h) => ({ label: dayOf(h.ts), v: h.total })),
+    };
+  }).sort((x, y) => y.avg - x.avg);
+
+  const teamAvg = list.length ? rd(avg(list.map((h) => h.total))) : 0;
+  const totPass = rows.reduce((x, r) => x + r.pass, 0);
+  const improved = rows.filter((r) => r.delta != null && r.delta > 0).sort((a, b) => b.delta - a.delta);
+  const top5 = rows.slice(0, 5).map((r) => ({ label: r.a, v: Math.round(r.avg) }));
+  const bottom5 = [...rows].sort((a, b) => a.avg - b.avg).slice(0, 5).map((r) => ({ label: r.a, v: Math.round(r.avg) }));
+
+  const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/history"; };
+
+  return (
+    <Gate S={S} title="Agent performance">
+      <AdminNav active="/agents" S={S} sub="Agent performance" />
+      <div className="main">
+        <FilterBar F={F} title="Agent performance" sub="Audit count, average score, pass/fail and trend for every agent" />
+
+        <div className="kgrid">
+          <Stat icon="👥" label="Agents audited" value={rows.length} sub={`${rows.filter((r) => r.active).length} active`} />
+          <Stat icon="📊" label="Team average" value={list.length ? Math.round(teamAvg) + "%" : "-"} sub={`${list.length} audits in view`} />
+          <Stat icon="✅" label="Pass rate" value={list.length ? Math.round((totPass / list.length) * 100) + "%" : "-"} sub={`pass mark ${passMark}%`} tone="good" />
+          <Stat icon="📈" label="Most improved" value={improved.length ? improved[0].a.split(" ")[0] : "-"} sub={improved.length ? `+${improved[0].delta} pts on the last call` : "needs 2+ audits"} tone="up" />
+        </div>
+
+        <div className="cols">
+          <div className="c"><h3>Top 5 agents</h3><HBars data={top5} /></div>
+          <div className="c"><h3>Needs attention (bottom 5)</h3><HBars data={bottom5} /></div>
+        </div>
+
+        <div className="c" style={{ marginTop: 16 }}>
+          <h3>All agents <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>click a row for that agent's full audit history</span></h3>
+          {!rows.length ? <div className="empty">No audits match these filters.</div> : (
+            <div className="sc"><table className="t"><thead><tr><th>#</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">TL</th><th>Audits</th><th>Avg score</th><th>Best</th><th>Pass</th><th>Fail</th><th>Pass rate</th><th>Last audit</th><th>Change</th><th>Recent scores</th></tr></thead>
+              <tbody>{rows.map((r, i) => (
+                <tr key={r.a} className="rowlink" onClick={() => openAgent(r.a)}>
+                  <td>{i + 1}</td>
+                  <td className="l"><b>{r.a}</b> {!r.active && <span className="tag off1" style={{ marginLeft: 6, fontSize: 11 }}>Inactive</span>}</td>
+                  <td className="l">{r.center}</td>
+                  <td className="l">{r.tl || "-"}</td>
+                  <td>{r.n}</td>
+                  <td><Grade v={r.avg} weak={weak} /></td>
+                  <td>{r.best}%</td>
+                  <td><span className="tag on1">{r.pass}</span></td>
+                  <td><span className="tag bad">{r.fail}</span></td>
+                  <td><PassPill pass={r.pass} fail={r.fail} /></td>
+                  <td>{dayOf(r.last)}</td>
+                  <td>{r.delta == null ? <span className="muted">-</span> : <span style={{ color: r.delta > 0 ? "var(--good)" : r.delta < 0 ? "var(--bad)" : "var(--mute)", fontWeight: 600 }}>{r.delta > 0 ? "▲" : r.delta < 0 ? "▼" : "–"} {Math.abs(r.delta)}</span>}</td>
+                  <td><Spark data={r.spark} weak={weak} /></td>
+                </tr>))}
+              </tbody></table></div>)}
+        </div>
+        <p className="muted noprint" style={{ marginTop: 4 }}>Agent-wise parameter breakdown stays on the <a href="/dashboard" style={{ fontWeight: 600 }}>Dashboard</a>; individual calls and recordings are under <a href="/calls" style={{ fontWeight: 600 }}>Audited calls</a>.</p>
+      </div>
+    </Gate>
+  );
+}
