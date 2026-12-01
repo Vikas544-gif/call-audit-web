@@ -9,7 +9,7 @@ export const Logo = () => (
   <svg width="38" height="38" viewBox="0 0 38 38"><rect width="38" height="38" rx="10" style={{ fill: "var(--accent)" }} /><g fill="#fff"><rect x="7" y="16" width="3.6" height="6" rx="1.8" /><rect x="13" y="11" width="3.6" height="16" rx="1.8" /><rect x="19" y="7" width="3.6" height="24" rx="1.8" /><rect x="25" y="13" width="3.6" height="12" rx="1.8" /><rect x="31" y="17" width="3.6" height="4" rx="1.8" /></g></svg>
 );
 
-const THEMES = [["light", "Light", "#ffffff", "#0b7a5b"], ["dark", "Dark", "#151c27", "#19a57a"], ["ocean", "Ocean", "#eaf2fb", "#1a73e8"], ["forest", "Forest", "#eef4ef", "#1f8a4c"], ["sunset", "Sunset", "#fff4ec", "#e4572e"], ["purple", "Purple", "#f3effc", "#6d4aff"], ["slate", "Slate (dark)", "#1b2230", "#5b9cff"], ["contrast", "High contrast", "#ffffff", "#000000"]];
+const THEMES = [["light", "Light", "#f3f4f7", "#5b3fd6"], ["neon", "Purple Neon", "linear-gradient(135deg,#00e5ff,#ff4fd8,#ffd23f)", "#ff4fd8"], ["rainbow", "Rainbow Dark", "linear-gradient(135deg,#ff4d4d,#ffd400,#2ee6a6)", "#b78c00"], ["candy", "Candy Pop", "linear-gradient(135deg,#ff3d9a,#ffb300,#00b8d9)", "#ff3d9a"], ["tropical", "Tropical", "linear-gradient(135deg,#00b894,#ff7a18,#ff3d71)", "#00b894"]];
 export function ThemePicker() {
   const [open, setOpen] = useState(false), [t, setT] = useState("light"), [acc, setAcc] = useState("");
   useEffect(() => { setT(document.documentElement.dataset.theme || "light"); try { setAcc(localStorage.getItem("caa") || ""); } catch {} }, []);
@@ -135,6 +135,44 @@ export function MixBar({ data }) {
 export function HBars({ data, onPick }) {
   if (!data.length) return <div className="empty">No data</div>;
   return <div style={{ maxHeight: 330, overflow: "auto", paddingRight: 6 }}>{data.map((d) => <div key={d.label} className={"hb" + (onPick ? " click" : "")} onClick={onPick ? () => onPick(d) : undefined}><label title={d.label}>{d.label}</label><i><s style={{ width: `${d.v}%` }} /></i><b>{d.v}%</b></div>)}</div>;
+}
+
+export function MultiDrop({ title, opts, sel, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const shown = q ? opts.filter((o) => o.toLowerCase().includes(q.toLowerCase())) : opts;
+  const toggle = (o) => onChange(sel.includes(o) ? sel.filter((x) => x !== o) : [...sel, o]);
+  const lbl = sel.length === 0 ? "All" : sel.length <= 2 ? sel.join(", ") : sel.length + " selected";
+  return (
+    <div ref={ref} className="mdrop">
+      <span className="mdt">{title}</span>
+      <button type="button" className="mdbtn" onClick={() => { setOpen(!open); setQ(""); }} aria-expanded={open} aria-haspopup="listbox">
+        <span className="mdlbl">{lbl}</span><span className="mdcar">▾</span>
+      </button>
+      {open && (
+        <div className="mlist">
+          {opts.length > 8 && <input autoFocus placeholder={`Search ${title.toLowerCase()}...`} value={q} onChange={(e) => setQ(e.target.value)} />}
+          <div className="mopts" role="listbox" aria-multiselectable="true">
+            <label className="mopt"><input type="checkbox" checked={sel.length === 0} onChange={() => onChange([])} /> <span>All</span></label>
+            {shown.map((o) => (
+              <label key={o} className="mopt"><input type="checkbox" checked={sel.includes(o)} onChange={() => toggle(o)} /> <span>{o}</span></label>
+            ))}
+            {!shown.length && <span className="mnone">No matches</span>}
+          </div>
+          {sel.length > 0 && <button type="button" className="g mclear" onClick={() => onChange([])}>Clear ({sel.length})</button>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function Slicer({ title, opts, sel, onChange }) {
@@ -473,4 +511,4 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
           <tbody>{items.map((h) => <tr key={h.ts} className="rowlink" onClick={() => setSel(h)}><td className="l">{dShort(h.ts)}</td><td className="l"><b>{h.rep}</b></td><td className="l">{h.auditor || "-"}</td><td className="l">{h.customer || "-"}</td><td><Grade v={h.total} weak={weakPct} /></td><td><span className={"tag " + (h.total >= passMark ? "on1" : "bad")}>{h.total >= passMark ? "Pass" : "Fail"}</span></td><td>{(h.mistakes || []).length}</td></tr>)}</tbody></table></div>)}
     </Modal>
   );
-          }
+                                                                                                                                                                 }
