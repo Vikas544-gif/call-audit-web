@@ -1,9 +1,16 @@
-import { roleOf } from "../../../lib/db";
+import { roleOf, pipeline, parse, newId } from "../../../lib/db";
 import { relabel, verifyAll } from "../../../lib/transcript";
 
-export const maxDuration = 120;
+export const dynamic = "force-dynamic";
+// Vercel's free plan stops any request after 60 seconds, so no single request may run longer.
+// Scoring therefore works like transcription: POST only starts a job, GET polls (and drives) it.
+export const maxDuration = 60;
 
 const GEM = process.env.GEMINI_BASE || "https://generativelanguage.googleapis.com/v1beta";
+const BUDGET = Number(process.env.GEMINI_BUDGET_MS) || 45000; // one AI try must finish well inside 60s
+const MAX_TRIES = Number(process.env.AUDIT_JOB_MAX_TRIES) || 12;
+const LEASE = Number(process.env.AUDIT_JOB_LEASE_MS) || 70000;
+const DAY = 24 * 3600 * 1000;
 
 function buildPrompt(params, mand) {
   const shape = "{" + params.map((p) => `"${p.label}":0-${p.max}`).join(",") + "}";
@@ -40,51 +47,119 @@ ${list}
 ${ms}`;
 }
 
-// Gemini "thinking" is the slow part. Low thinking is enough for scoring against a checklist.
-// Newer models take thinkingLevel, older ones thinkingBudget. We try them in turn and remember what works.
-let thinkIdx = 0;
-async function askGemini(prompt) {
-  const mode = process.env.GEMINI_THINKING || "low"; // low | off | default
-  const variants = mode === "default" ? [null] : mode === "off" ? [{ thinkingBudget: 0 }, null] : [{ thinkingLevel: "low" }, { thinkingBudget: 0 }, null];
-  const models = [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.6-flash"];
-  let lastErr = "Gemini error";
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const model = models[attempt % models.length];
-    for (let vi = Math.min(thinkIdx, variants.length - 1); vi < variants.length; vi++) {
-      const gc = { responseMimeType: "application/json", maxOutputTokens: 7000, temperature: 0.2 };
-      if (variants[vi]) gc.thinkingConfig = variants[vi];
-      const gr = await fetch(`${GEM}/models/${model}:generateContent`, {
-        method: "POST", headers: { "x-goog-api-key": process.env.GEMINI_API_KEY, "content-type": "application/json" },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: gc }),
-      });
-      const gj = await gr.json();
-      if (gr.ok) { thinkIdx = vi; return gj; }
-      lastErr = (gj.error && gj.error.message) || "Gemini error";
-      if (gr.status === 400 && variants[vi]) continue; // this model does not accept that thinking setting: try the next one
-      if (![429, 500, 503].includes(gr.status)) throw new Error(lastErr);
-      break;
-    }
-    await new Promise((s) => setTimeout(s, 2000 * (attempt + 1)));
+// One bounded AI try. Never lets the request run past BUDGET, so Vercel always gets a JSON answer.
+async function askGeminiOnce(prompt, model, variant) {
+  const gc = { responseMimeType: "application/json", maxOutputTokens: 7000, temperature: 0.2 };
+  if (variant) gc.thinkingConfig = variant;
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), BUDGET);
+  try {
+    const gr = await fetch(`${GEM}/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": process.env.GEMINI_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: gc }),
+      signal: ctrl.signal,
+    });
+    const gj = await gr.json().catch(() => null);
+    if (!gr.ok) throw new Error((gj && gj.error && gj.error.message) || "Gemini error " + gr.status);
+    return gj;
+  } catch (e) {
+    if (e.name === "AbortError") throw new Error("The AI took too long for this call");
+    throw e;
+  } finally {
+    clearTimeout(to);
   }
-  throw new Error(lastErr);
+}
+
+// Each failed try moves to the next model/thinking combination, then starts over.
+function plan() {
+  const models = [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.6-flash"];
+  const mode = process.env.GEMINI_THINKING || "low";
+  const variants = mode === "default" ? [null] : mode === "off" ? [{ thinkingBudget: 0 }, null] : [{ thinkingLevel: "low" }, { thinkingBudget: 0 }, null];
+  const out = [];
+  models.forEach((m) => variants.forEach((v) => out.push({ model: m, variant: v })));
+  return out;
+}
+
+async function finishJob(id, job, result, script) {
+  await pipeline([
+    ["HSET", "ajobs", id, JSON.stringify({ ...job, status: "done", result, script })],
+    ["ZADD", "ajobs_exp", String(Date.now() + DAY), id],
+  ]);
+}
+
+async function cleanOld() {
+  if (Math.random() > 0.2) return;
+  try {
+    const [ids] = await pipeline([["ZRANGEBYSCORE", "ajobs_exp", "-inf", String(Date.now())]]);
+    if (ids && ids.length) await pipeline([["HDEL", "ajobs", ...ids.map(String)], ["ZREM", "ajobs_exp", ...ids.map(String)]]);
+  } catch {}
 }
 
 export async function POST(req) {
   if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
-  const { transcript, callType, params, mand } = await req.json();
-  const plist = Array.isArray(params) && params.length ? params : [{ label: "OVERALL", max: 10 }];
-  const mlist = Array.isArray(mand) ? mand.filter(Boolean).slice(0, 30) : [];
   try {
+    const { transcript, callType, params, mand } = await req.json();
     if (!transcript || transcript.length < 40) throw new Error("The call script is empty");
-    const gj = await askGemini(`${buildPrompt(plist, mlist)}\nCall type: ${callType}\n\nSCRIPT:\n${String(transcript).slice(0, 60000)}`);
-    const cand = gj.candidates && gj.candidates[0];
-    const text = ((cand && cand.content && cand.content.parts) || []).map((p) => p.text || "").join("").replace(/```json|```/g, "");
-    const m = text.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error("The AI gave no answer, please try again");
-    let result;
-    try { result = JSON.parse(m[0]); } catch { throw new Error(cand && cand.finishReason === "MAX_TOKENS" ? "The AI answer was cut off (very long call). Please try again." : "The AI answer was not readable, please try again"); }
-    const script = relabel(String(transcript), result.agentSpeaker);
-    return Response.json({ result: verifyAll(result, script), transcript: script });
+    const plist = Array.isArray(params) && params.length ? params : [{ label: "OVERALL", max: 10 }];
+    const mlist = Array.isArray(mand) ? mand.filter(Boolean).slice(0, 30) : [];
+    const id = newId();
+    const job = {
+      status: "running", tries: 0, lease: 0, made: Date.now(),
+      prompt: `${buildPrompt(plist, mlist)}\nCall type: ${callType}\n\nSCRIPT:\n${String(transcript).slice(0, 60000)}`,
+      transcript: String(transcript).slice(0, 150000),
+    };
+    await pipeline([["HSET", "ajobs", id, JSON.stringify(job)], ["ZADD", "ajobs_exp", String(Date.now() + DAY), id]]);
+    await cleanOld();
+    return Response.json({ id });
+  } catch (e) {
+    return Response.json({ error: e.message }, { status: 500 });
+  }
+}
+
+export async function GET(req) {
+  if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
+  const id = new URL(req.url).searchParams.get("id");
+  if (!id) return Response.json({ error: "Missing job id" }, { status: 400 });
+  try {
+    const [raw] = await pipeline([["HGET", "ajobs", id]]);
+    const job = parse(raw);
+    if (!job) return Response.json({ error: "This audit job was not found (it may have expired). Please run it again." }, { status: 404 });
+    // finished jobs stay until they expire (a day), so a lost network answer can simply be asked for again
+    if (job.status === "done") {
+      return Response.json({ status: "completed", result: job.result, transcript: job.script });
+    }
+    if (job.status === "error") return Response.json({ status: "error", error: job.error }, { status: 500 });
+    // another request is working on it right now
+    if (job.lease && Date.now() - job.lease < LEASE) return Response.json({ status: "running" });
+    // take the job and make ONE bounded try
+    job.lease = Date.now();
+    await pipeline([["HSET", "ajobs", id, JSON.stringify(job)]]);
+    const steps = plan();
+    const step = steps[job.tries % steps.length];
+    try {
+      const gj = await askGeminiOnce(job.prompt, step.model, step.variant);
+      const cand = gj.candidates && gj.candidates[0];
+      const text = ((cand && cand.content && cand.content.parts) || []).map((p) => p.text || "").join("").replace(/```json|```/g, "");
+      const m = text.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error("The AI gave no answer, please try again");
+      let result;
+      try { result = JSON.parse(m[0]); } catch { throw new Error(cand && cand.finishReason === "MAX_TOKENS" ? "The AI answer was cut off (very long call). Please try again." : "The AI answer was not readable, please try again"); }
+      const script = relabel(job.transcript, result.agentSpeaker);
+      const verified = verifyAll(result, script);
+      await finishJob(id, job, verified, script);
+      return Response.json({ status: "completed", result: verified, transcript: script });
+    } catch (e) {
+      job.tries += 1;
+      job.lastErr = e.message;
+      if (job.tries >= MAX_TRIES) {
+        job.status = "error";
+        job.error = `The AI could not score this call after ${MAX_TRIES} tries (last error: ${job.lastErr}). Please try again in a few minutes.`;
+      }
+      await pipeline([["HSET", "ajobs", id, JSON.stringify(job)]]);
+      if (job.status === "error") return Response.json({ status: "error", error: job.error }, { status: 500 });
+      return Response.json({ status: "running" });
+    }
   } catch (e) {
     return Response.json({ error: e.message }, { status: 500 });
   }
