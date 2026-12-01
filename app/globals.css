@@ -412,3 +412,46 @@ input,select,textarea{border-radius:12px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 @media(max-width:900px){.top{position:sticky;width:auto;flex-direction:row;flex-wrap:wrap;bottom:auto;padding:10px 14px;overflow:visible}.tabs{flex-direction:row;overflow-x:auto}.main{margin-left:0;padding:16px 14px 60px}.thmw{margin:0 0 0 auto}.ni{display:none}}
 @media print{.main{margin-left:0}body{background:#fff}.c,.kcard{backdrop-filter:none;box-shadow:none}}
+
+/* ======== v3: click-to-open everywhere, premium centre cards, drill popups, brand logo ======== */
+.click{cursor:pointer}
+.brand{display:flex;align-items:center;gap:11px}
+.brandlogo{width:42px;height:42px;border-radius:12px;object-fit:cover;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.28),0 0 18px color-mix(in srgb,var(--c2) 45%,transparent);flex:none}
+/* chart cards join the glass look and lift on hover */
+.ch{background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--c1) 14%,var(--line));border-radius:20px;box-shadow:0 10px 34px -16px color-mix(in srgb,var(--c1) 45%,transparent);position:relative;overflow:hidden;transition:transform .18s,box-shadow .18s}
+.ch::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3),var(--c4))}
+.ch.click:hover{transform:translateY(-3px);box-shadow:0 20px 44px -16px color-mix(in srgb,var(--c1) 60%,transparent)}
+.ch h4{font-family:var(--display);letter-spacing:-.01em}
+/* hero stat numbers */
+.hero-stats .click{border-radius:12px;padding:2px 6px;transition:background .15s}
+.hero-stats .click:hover{background:rgba(255,255,255,.12)}
+/* who-must-act counts */
+.act .click{border-radius:12px;padding:6px 10px;transition:background .15s,transform .15s}
+.act .click:hover{background:color-mix(in srgb,var(--c1) 10%,transparent);transform:translateY(-2px)}
+/* param rows */
+.prm-r.click{border-radius:10px;padding:4px 8px;margin:0 -8px;transition:background .15s}
+.prm-r.click:hover{background:color-mix(in srgb,var(--c1) 8%,transparent)}
+/* hbars rows */
+.hb.click{border-radius:8px;padding:3px 6px;margin:0 -6px;transition:background .15s}
+.hb.click:hover{background:color-mix(in srgb,var(--c1) 8%,transparent)}
+/* premium centre cards */
+.pcard{background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--c1) 20%,var(--line));border-radius:22px;padding:20px 22px;position:relative;overflow:hidden;box-shadow:0 14px 38px -16px color-mix(in srgb,var(--c1) 45%,transparent);transition:transform .2s,box-shadow .2s}
+.pcard::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3),var(--c4))}
+.pcard::after{content:"";position:absolute;width:190px;height:190px;right:-60px;top:-80px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c2) 20%,transparent),transparent 70%);pointer-events:none;animation:float 8s ease-in-out infinite}
+.pcard.click:hover{transform:translateY(-6px);box-shadow:0 26px 56px -18px color-mix(in srgb,var(--c1) 65%,transparent)}
+.pcard.first{border-color:color-mix(in srgb,var(--c4) 50%,var(--line));box-shadow:0 18px 46px -16px color-mix(in srgb,var(--c4) 60%,transparent)}
+.pcard-h h3{font-family:var(--display);font-size:19px;background:linear-gradient(90deg,var(--text),color-mix(in srgb,var(--c1) 75%,var(--text)));-webkit-background-clip:text;background-clip:text;color:transparent}
+.medal{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--c4) 65%,transparent))}
+.pcard-b{border-color:color-mix(in srgb,var(--c1) 14%,var(--line))}
+.pcard-b b{background:linear-gradient(180deg,var(--text),color-mix(in srgb,var(--c1) 70%,var(--text)));-webkit-background-clip:text;background-clip:text;color:transparent}
+/* drill popup */
+.dr-h h2{font-family:var(--display);font-size:24px;margin:0;background:linear-gradient(90deg,var(--text),color-mix(in srgb,var(--c1) 80%,var(--text)));-webkit-background-clip:text;background-clip:text;color:transparent}
+.dr-h p{margin:4px 0 0;color:var(--mute);font-size:13.5px}
+.dr-s{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:14px 0 4px}
+.dr-s>div{background:linear-gradient(145deg,color-mix(in srgb,var(--c1) 12%,var(--card)),color-mix(in srgb,var(--card) 85%,transparent));border:1px solid color-mix(in srgb,var(--c1) 22%,var(--line));border-radius:14px;padding:10px 12px;text-align:center;box-shadow:0 6px 18px -10px color-mix(in srgb,var(--c1) 45%,transparent)}
+.dr-s b{display:block;font-family:var(--display);font-size:22px;letter-spacing:-.02em}
+.dr-s span{font-size:11.5px;color:var(--mute)}
+.dr-n{margin:10px 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--c2) 9%,var(--card));border:1px solid color-mix(in srgb,var(--c2) 22%,var(--line));font-size:13.5px;color:var(--mute)}
+.dr-n p{margin:4px 0}
+.dr-n b{color:var(--text)}
+@media print{.ch{backdrop-filter:none;box-shadow:none}}
