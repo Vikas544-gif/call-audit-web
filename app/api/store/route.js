@@ -8,6 +8,12 @@ export const dynamic = "force-dynamic";
 
 const KEYS = ["params3", "centers", "amap", "mcfg3", "auditors"];
 
+// short-lived per-instance cache: with several people opening pages at once the same data
+// is read over and over within seconds; a few seconds of freshness is plenty for a dashboard
+const CACHE_TTL = 8000;
+const cache = {};
+const bust = () => { Object.keys(cache).forEach((k) => { cache[k] = null; }); };
+
 async function readCfg() {
   const [vals] = await pipeline([["MGET", ...KEYS]]);
   const o = {};
@@ -26,20 +32,28 @@ export async function GET(req) {
   if (!role) return Response.json({ error: "locked" }, { status: 401 });
   if (!configured()) return Response.json({ configured: false, role });
   const scope = new URL(req.url).searchParams.get("scope");
+  const ckey = (scope === "audit" ? "audit" : "full") + "|" + role;
+  const hit = cache[ckey];
+  if (hit && Date.now() - hit.t < CACHE_TTL) return Response.json(hit.body);
   try {
     if (scope === "audit") {
       const o = await readCfg();
       const amap = (o.amap || []).map(({ email, tlEmail, ...rest }) => rest);
       const c = o.mcfg3 || {};
       const mcfg3 = { auto: c.auto, weakPct: c.weakPct, calib: c.calib, mand: c.mand, delayOn: c.delayOn, delaySec: c.delaySec, delayPct: c.delayPct, delayParam: c.delayParam };
-      return Response.json({ configured: true, role, params3: o.params3, centers: o.centers, amap, mcfg3, auditors: o.auditors || [] });
+      const body = { configured: true, role, params3: o.params3, centers: o.centers, amap, mcfg3, auditors: o.auditors || [] };
+      cache[ckey] = { t: Date.now(), body };
+      return Response.json(body);
     }
     if (role !== "admin") return Response.json({ error: "admin only" }, { status: 403 });
-    const [flat] = await pipeline([["HGETALL", "audits"]]);
+    // audits and config are fetched at the same time (one wait instead of two)
+    const [[flat], o] = await Promise.all([pipeline([["HGETALL", "audits"]]), readCfg()]);
     const audits = [];
     for (let i = 1; i < (flat || []).length; i += 2) { const a = parse(flat[i]); if (a) audits.push(a); }
     audits.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    return Response.json({ configured: true, role, protected: protectedApp(), audits, ...(await readCfg()) });
+    const body = { configured: true, role, protected: protectedApp(), audits, ...o };
+    cache[ckey] = { t: Date.now(), body };
+    return Response.json(body);
   } catch (e) {
     return Response.json({ error: e.message }, { status: 500 });
   }
@@ -54,6 +68,7 @@ export async function POST(req) {
     if (b.action === "set" && KEYS.includes(b.key)) {
       if (role !== "admin") return Response.json({ error: "admin only" }, { status: 403 });
       await pipeline([["SET", b.key, JSON.stringify(b.value)]]);
+      bust();
       return Response.json({ ok: true });
     }
     if (b.action === "audit" && b.audit && b.audit.ts && b.audit.rep) {
@@ -95,6 +110,7 @@ export async function POST(req) {
       if (!c || c.ts < a.ts) cmds.push(["HSET", "last", key, JSON.stringify({ ts: a.ts, total: a.total, sc: a.sc, date: a.date })]);
       await pipeline(cmds);
       if (Math.random() < 0.25) { try { await purgeExpired(pipeline, del); } catch {} } // now and then, remove recordings whose time is over
+      bust();
       return Response.json({ ok: true, audit: a });
     }
     if (b.action === "delete" && Array.isArray(b.tss) && b.tss.length) {
@@ -120,6 +136,7 @@ export async function POST(req) {
         if (l && set.has(String(l.ts))) cmds.push(["HDEL", "last", k]);
       }
       await pipeline(cmds);
+      bust();
       return Response.json({ ok: true, deleted: tss.length, followups: tids.length });
     }
     if (b.action === "audits" && Array.isArray(b.audits) && b.audits.length) {
@@ -127,6 +144,7 @@ export async function POST(req) {
       const args = [];
       b.audits.filter((a) => a && a.ts).forEach((a) => { args.push(String(a.ts), JSON.stringify(a)); });
       if (args.length) await pipeline([["HSET", "audits", ...args]]);
+      bust();
       return Response.json({ ok: true });
     }
     return Response.json({ error: "bad request" }, { status: 400 });
