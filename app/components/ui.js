@@ -256,16 +256,32 @@ const L = ({ items }) => <ul style={{ margin: 0, paddingLeft: 20 }}>{(items || [
 const H3 = ({ children }) => <h3 style={{ marginTop: 0 }}>{children}</h3>;
 const resTag = { yes: "on1", partial: "warn1", no: "bad" };
 
+// one playable recording of a combined audit (signed link fetched when the detail opens)
+function ClipPlayer({ c, i }) {
+  const [src, setSrc] = useState(""), [st, setSt] = useState("loading");
+  useEffect(() => {
+    let on = true;
+    api("/api/audio-url?ts=" + encodeURIComponent(c.key)).then(async (res) => { const j = await res.json().catch(() => ({})); if (!on) return; if (res.ok && j.url) { setSrc(j.url); setSt("ok"); } else setSt("err"); }).catch(() => { if (on) setSt("err"); });
+    return () => { on = false; };
+  }, [c.key]);
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ fontSize: 13.5, marginBottom: 4 }}><b>Call {i + 1}</b> <span className="muted">{c.name}</span></div>
+      {st === "ok" ? <audio controls preload="none" src={src} style={{ width: "100%" }} /> : <span className="muted" style={{ fontSize: 12.5 }}>{st === "err" ? "Recording not available (it may have expired)." : "Loading the recording..."}</span>}
+    </div>);
+}
+
 export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script, audioUrl, onDelete }) {
+  const clips = Array.isArray(r.clips) && r.clips.length > 1 ? r.clips : null;
   const audioRef = useRef(null);
-  const [audioSrc, setAudioSrc] = useState(audioUrl || ""), [audioSt, setAudioSt] = useState(audioUrl ? "ok" : r.hasAudio ? "loading" : "none");
+  const [audioSrc, setAudioSrc] = useState(audioUrl || ""), [audioSt, setAudioSt] = useState(audioUrl ? "ok" : r.hasAudio && !clips ? "loading" : "none");
   const [pl, setPl] = useState({ cur: 0, dur: 0, playing: false, rate: 1 });
   // the recording: either still open in this browser tab (audit page), or the saved one, fetched with a short-lived link
   useEffect(() => {
     let on = true;
     setPl({ cur: 0, dur: 0, playing: false, rate: 1 });
     if (audioUrl) { setAudioSrc(audioUrl); setAudioSt("ok"); }
-    else if (r.hasAudio) {
+    else if (r.hasAudio && !clips) {
       setAudioSrc(""); setAudioSt("loading");
       api("/api/audio-url?ts=" + r.ts).then(async (res) => { const j = await res.json(); if (!on) return; if (res.ok && j.url) { setAudioSrc(j.url); setAudioSt("ok"); } else setAudioSt("err"); }).catch(() => { if (on) setAudioSt("err"); });
     } else { setAudioSrc(""); setAudioSt("none"); }
@@ -294,7 +310,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
       <div className="c" style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
         <Ring p={r.total} />
         <div style={{ flex: 1, minWidth: 220 }}>
-          <div style={{ fontSize: 18, fontWeight: 600 }}>{r.rep} <span className="muted" style={{ fontSize: 14.5, fontWeight: 400, marginLeft: 6 }}>{info.center}, TL {info.tl || "-"}</span> <span className={"tag " + (r.outcome === "Likely Sale" ? "on1" : r.outcome === "Lost" ? "bad" : "warn1")} style={{ marginLeft: 6 }}>{r.outcome}</span></div>
+          <div style={{ fontSize: 18, fontWeight: 600 }}>{r.rep} <span className="muted" style={{ fontSize: 14.5, fontWeight: 400, marginLeft: 6 }}>{info.center}, TL {info.tl || "-"}</span> <span className={"tag " + (r.outcome === "Likely Sale" ? "on1" : r.outcome === "Lost" ? "bad" : "warn1")} style={{ marginLeft: 6 }}>{r.outcome}</span>{r.followup && <span className="tag own" style={{ marginLeft: 6 }} title={"Earlier audited calls of this customer: " + (r.followup.prev || []).map((p) => `${p.date}: ${p.total}%${p.outcome ? `, ${p.outcome}` : ""}`).join(" | ")}>Follow-up call #{r.followup.n}</span>}{clips && <span className="tag own" style={{ marginLeft: 6 }} title={"This audit scored " + clips.length + " calls of this customer together as one conversation"}>Combined audit · {clips.length} calls</span>}</div>
           <div style={{ margin: "6px 0" }}><span className="muted">Customer</span> <b>{r.customer || "-"}</b>{r.contactId ? <span><span className="muted" style={{ marginLeft: 14 }}>Contact ID</span> <b>{r.contactId}</b></span> : null}</div>
           {r.openingDelay != null && <div style={{ margin: "4px 0" }}><span className={"tag " + ((r.delayPenalty || 0) > 0 ? "bad" : "on1")}>Opening delay: {r.openingDelay}s{(r.delayPenalty || 0) > 0 ? ` (-${r.delayPenalty} points taken off the opening)` : " (OK)"}</span></div>}
           <p style={{ margin: "4px 0" }}>{r.summary}</p>
@@ -304,13 +320,18 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
       {audioSrc && <audio ref={audioRef} src={audioSrc} preload="metadata" style={{ display: "none" }}
         onTimeUpdate={(e) => setPl((p) => ({ ...p, cur: e.target.currentTime }))} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
         onPlay={() => setPl((p) => ({ ...p, playing: true }))} onPause={() => setPl((p) => ({ ...p, playing: false }))} onEnded={() => setPl((p) => ({ ...p, playing: false }))} />}
-      <CallTimeline r={r} text={scriptText} audio={audioSt === "none" ? null : {
+      {clips && (
+        <div className="c"><H3>Call recordings ({clips.length})</H3>
+          <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>One combined audit of {clips.length} calls of this customer - each recording plays separately:</p>
+          {clips.map((c, i) => <ClipPlayer key={c.key} c={c} i={i} />)}
+        </div>)}
+      {!clips && <CallTimeline r={r} text={scriptText} audio={audioSt === "none" ? null : {
         state: audioSt, pl,
         toggle: () => { const a = audioRef.current; if (!a) return; if (a.paused) { const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } else a.pause(); },
         setRate: (v) => { const a = audioRef.current; if (a) a.playbackRate = v; setPl((p) => ({ ...p, rate: v })); },
         note: audioUrl ? "This recording stays only in this browser tab." : r.audioExp ? "Saved until " + new Date(r.audioExp).toLocaleDateString("en-GB") : "Saved recording",
         onDelete: onSend && r.hasAudio && !audioUrl ? async () => { if (!window.confirm("Delete the saved recording of this call? This cannot be undone.")) return; const res = await api("/api/audio?ts=" + r.ts, { method: "DELETE" }); if (res.ok) { setAudioSt("none"); setAudioSrc(""); } } : null,
-      }} />
+      }} />}
       {r.cmp && (
         <div className="c"><H3>Vs last call</H3>
           {r.cmp.delta == null ? <span className="muted">First audit for this agent. The comparison starts from the next call.</span> : (
@@ -452,4 +473,4 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
           <tbody>{items.map((h) => <tr key={h.ts} className="rowlink" onClick={() => setSel(h)}><td className="l">{dShort(h.ts)}</td><td className="l"><b>{h.rep}</b></td><td className="l">{h.auditor || "-"}</td><td className="l">{h.customer || "-"}</td><td><Grade v={h.total} weak={weakPct} /></td><td><span className={"tag " + (h.total >= passMark ? "on1" : "bad")}>{h.total >= passMark ? "Pass" : "Fail"}</span></td><td>{(h.mistakes || []).length}</td></tr>)}</tbody></table></div>)}
     </Modal>
   );
-                }
+          }
