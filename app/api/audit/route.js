@@ -201,7 +201,8 @@ export async function GET(req) {
       ...(stale.length ? [["HDEL", "aflight", ...stale]] : []),
     ]);
     const steps = plan();
-    const step = steps[job.tries % steps.length];
+    // skips rotate the model on busy/quota errors, so one exhausted model never blocks the rest
+    const step = steps[(job.tries + (job.skips || 0)) % steps.length];
     try {
       const t0 = Date.now();
       let text, finish;
@@ -244,6 +245,7 @@ export async function GET(req) {
       if (e.transient) {
         // busy/slow AI: cool down 15-45s and let the next poll retry; tries are not burned
         job.cool = Date.now() + 15000 + Math.floor(Math.random() * 30000);
+        job.skips = (job.skips || 0) + 1;
       } else {
         job.tries += 1;
         if (job.tries >= MAX_TRIES) {
