@@ -69,7 +69,7 @@ export default function CallsPage() {
       <div key={h.ts} className="cd" onClick={() => setOpen({ key: g ? g.key : custKey(h), ts: h.ts })}>
         <div className="h"><div><b>{h.customer || "Customer not named"}</b><small>{h.contactId ? "ID " + h.contactId : "No contact ID"}</small></div><span className="score" style={{ background: colr(h.total) }}>{h.total}%</span></div>
         <div className="cu">{h.rep}<span className="muted" style={{ fontWeight: 400 }}>, {i.center}, TL {i.tl || "-"}</span></div>
-        <div className="m"><span>Audit {n} of {mine.length}</span><span style={{ color: nm ? "var(--bad)" : "var(--good)" }}>{nm} mistake{nm === 1 ? "" : "s"}</span><span>{wk} weak</span><span>{h.outcome}</span>{h.cmp && h.cmp.delta != null && <span style={{ color: h.cmp.delta > 0 ? "var(--good)" : h.cmp.delta < 0 ? "var(--bad)" : "var(--mute)" }}>{h.cmp.delta > 0 ? "▲" : h.cmp.delta < 0 ? "▼" : "–"} {Math.abs(h.cmp.delta)} pts</span>}</div>
+        <div className="m"><span>Audit {n} of {mine.length}</span><span style={{ color: nm ? "var(--bad)" : "var(--good)" }}>{nm} mistake{nm === 1 ? "" : "s"}</span><span>{wk} weak</span><span>{h.outcome}</span>{h.followup && <span className="tag own">Follow-up #{h.followup.n}</span>}{h.clips && h.clips.length > 1 && <span className="tag own">{h.clips.length} calls in one audit</span>}{h.cmp && h.cmp.delta != null && <span style={{ color: h.cmp.delta > 0 ? "var(--good)" : h.cmp.delta < 0 ? "var(--bad)" : "var(--mute)" }}>{h.cmp.delta > 0 ? "▲" : h.cmp.delta < 0 ? "▼" : "–"} {Math.abs(h.cmp.delta)} pts</span>}</div>
         <small style={{ marginTop: 10, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}><span>{dayOf(h.ts)}, {timeOf(h.ts)}</span><span>{h.type}</span>{h.durationSec ? <span>{fmtDur(h.durationSec)} min</span> : null}<button className="cdx" disabled={busy} onClick={(e) => { e.stopPropagation(); askOne(h); }} aria-label="Delete this audit">Delete</button></small>
       </div>);
   };
@@ -145,7 +145,7 @@ export default function CallsPage() {
               <div className="cpick" role="tablist" aria-label="Choose a call">
                 {og.calls.map((c, i) => (
                   <button key={c.ts} role="tab" aria-selected={c.ts === sel.ts} className={"cpk" + (c.ts === sel.ts ? " on" : "")} onClick={() => setOpen({ key: og.key, ts: c.ts })}>
-                    <span className="cpk-n">Call {i + 1}{i === og.calls.length - 1 ? " (latest)" : ""}</span>
+                    <span className="cpk-n">Call {i + 1}{i === og.calls.length - 1 ? " (latest)" : ""}{c.followup ? " · follow-up" : ""}</span>
                     <b>{dayOf(c.ts)}</b>
                     <span>{timeOf(c.ts)}{c.durationSec ? `, ${fmtDur(c.durationSec)} min` : ""}</span>
                     <span className="cpk-r"><span className="score" style={{ background: colr(c.total) }}>{c.total}%</span><small>{c.rep}</small></span>
@@ -156,4 +156,4 @@ export default function CallsPage() {
         </Modal>)}
     </Gate>
   );
-}
+    }
