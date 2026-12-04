@@ -13,7 +13,7 @@ const H = () => ({ authorization: process.env.ASSEMBLYAI_API_KEY, "content-type"
 // The browser starts the transcription (POST) and then asks for the result every second or so (GET).
 // No request waits for the whole transcription, so long calls never hit a server time limit.
 export async function POST(req) {
-  if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
+  if (!await roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
   try {
     const { url } = await req.json();
     if (!url) return Response.json({ error: "Missing audio url" }, { status: 400 });
@@ -47,7 +47,7 @@ async function keepDays() {
 }
 
 export async function GET(req) {
-  if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
+  if (!await roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return Response.json({ error: "Missing id" }, { status: 400 });
   try {
