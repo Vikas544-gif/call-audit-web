@@ -494,3 +494,12 @@ input,select,textarea{border-radius:12px}
 
 /* agent-name column: show full names in Settings agent table */
 .t td.l input{min-width:240px;text-overflow:clip}
+
+/* settings agent table: no cut-off values in any column */
+.t:has(thead th:nth-child(9)) td:nth-child(2) select{min-width:130px}
+.t:has(thead th:nth-child(9)) td:nth-child(3) input{min-width:210px}
+.t:has(thead th:nth-child(9)) td:nth-child(4) input{min-width:230px}
+.t:has(thead th:nth-child(9)) td:nth-child(5) select{min-width:200px}
+.t:has(thead th:nth-child(9)) td:nth-child(6) input{min-width:300px}
+.t:has(thead th:nth-child(9)) td:nth-child(7) input{min-width:210px}
+.t:has(thead th:nth-child(9)) td:nth-child(8) select{min-width:120px}
