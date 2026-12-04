@@ -2,7 +2,7 @@ import { configured, pipeline, roleOf, protectedApp, parse } from "../../../lib/
 import { cmpOf } from "../../../lib/cmp";
 import { del } from "@vercel/blob";
 import { parseEntry, purgeExpired, DAY } from "../../../lib/audio";
-import { MCFG, OWNERS_V, DEFAULT_PARAMS, applyOwners } from "../../../lib/defaults";
+import { MCFG, OWNERS_V, DEFAULT_PARAMS, applyOwners, notScored } from "../../../lib/defaults";
 
 export const dynamic = "force-dynamic";
 
@@ -82,7 +82,7 @@ export async function POST(req) {
         const [flat] = await pipeline([["HGETALL", "audits"]]);
         for (let i = 1; i < (flat || []).length; i += 2) {
           const x = parse(flat[i]);
-          if (x && String(x.rep).trim().toLowerCase() === key && x.ts < a.ts && (!prev || x.ts > prev.ts)) prev = x;
+          if (x && String(x.rep).trim().toLowerCase() === key && x.ts < a.ts && !notScored(x) && (!prev || x.ts > prev.ts)) prev = x;
         }
       }
       a.cmp = cmpOf(a, prev);
@@ -125,7 +125,7 @@ export async function POST(req) {
       if (typeof b.transcript === "string" && b.transcript) cmds.push(["HSET", "scripts", String(a.ts), b.transcript.slice(0, 450000)]);
       const [cur] = await pipeline([["HGET", "last", key]]);
       const c = parse(cur);
-      if (!c || c.ts <= a.ts) cmds.push(["HSET", "last", key, JSON.stringify({ ts: a.ts, total: a.total, sc: a.sc, date: a.date })]);
+      if (!notScored(a) && (!c || c.ts <= a.ts)) cmds.push(["HSET", "last", key, JSON.stringify({ ts: a.ts, total: a.total, sc: a.sc, date: a.date })]);
       await pipeline(cmds);
       if (Math.random() < 0.25) { try { await purgeExpired(pipeline, del); } catch {} } // now and then, remove recordings whose time is over
       bust();
