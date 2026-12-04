@@ -32,6 +32,8 @@ Be strict and consistent. Use the description after the colon as what to look fo
 
 BOD = BENEFIT OF DOUBT: give "BOD" instead of a number ONLY when the agent had NO fair chance to do that parameter, and explain it in "naReasons" (one short plain sentence per BOD parameter). A BOD parameter is left out of the score. Valid cases: (1) the call was cut or dropped before the topic came up; (2) the customer was unavailable, busy or asked to talk later; (3) the customer himself deferred or declined the topic, for example said "I am already on the website", "I will check later" or "baad me dekhte hain", so the agent could not walk through it; (4) the topic truly does not apply to this call. If the agent had the chance and skipped it, or did it badly, score it normally (0 if not done). Never use "BOD" to be generous or when unsure. If the whole call was cut or incomplete, set "callIncomplete" to true and give "incompleteReason".
 
+DETECT A CUT OR INCOMPLETE CALL YOURSELF. Nobody tells you. Read how the call ends and decide: (a) the script stops abruptly, mid-sentence or mid-topic, with no closing, thanks or next step; (b) the customer or agent says things like "hello hello", "awaz nahi aa rahi", "line cut ho rahi hai", "network issue", or one side stops answering; (c) the call is very short for what it needed to cover (for example under 3 minutes with many topics never reached). If so, the topics that were never reached, because the call ended, are BOD with a reason such as "Call got cut before the agent reached this topic", and "callIncomplete" is true. Do the same per topic when the customer defers it ("baad me dekhte hain", "abhi busy hun"). Judge each parameter on its own: a topic the agent covered is scored normally, and a topic the agent had time for but skipped is scored 0, never BOD. A call that ends normally (the customer agrees to a next step, or the agent closes properly) is complete: no BOD just because a topic was short.
+
 EVIDENCE RULES: every item in "mistakes", "aiMistakes" and "flags" must have a "quote" that really exists in the script, and "at" = the [mm:ss] time of that line. Never invent a quote or a fact. If nothing is wrong, return an empty list. Put the most important items first. Keep every sentence short.
 
 Return ONLY valid JSON (no markdown) in exactly this shape:
@@ -164,7 +166,7 @@ async function prevCalls(customer, contactId) {
 export async function POST(req) {
   if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
   try {
-    const { transcript, callType, params, mand, customer, contactId, combined, dropped, dropNote } = await req.json();
+    const { transcript, callType, params, mand, customer, contactId, combined, dropped, dropNote, durationSec } = await req.json();
     if (!transcript || transcript.length < 40) throw new Error("The call script is empty");
     const plist = Array.isArray(params) && params.length ? params : [{ label: "OVERALL", max: 10 }];
     const mlist = Array.isArray(mand) ? mand.filter(Boolean).slice(0, 30) : [];
@@ -192,7 +194,7 @@ IMPORTANT - THE AUDITOR REPORTS THAT THIS CALL WAS CUT OR DROPPED${dropNote ? ' 
     const job = {
       status: "running", tries: 0, lease: 0, made: Date.now(), followup,
       // ~100k chars covers a full 1-hour call with timestamps; Gemini and the backups all take far more
-      prompt: `${buildPrompt(plist, mlist)}\n${fu}${ch}${dr}\nCall type: ${callType}\n\nSCRIPT:\n${String(transcript).slice(0, cap)}`,
+      prompt: `${buildPrompt(plist, mlist)}\n${fu}${ch}${dr}\nCall type: ${callType}${Number(durationSec) > 0 ? `\nCall length: ${Math.floor(Number(durationSec) / 60)} min ${Math.round(Number(durationSec) % 60)} s` : ""}\n\nSCRIPT:\n${String(transcript).slice(0, cap)}`,
       transcript: String(transcript).slice(0, keepT),
     };
     await pipeline([["HSET", "ajobs", id, JSON.stringify(job)], ["ZADD", "ajobs_exp", String(Date.now() + DAY), id]]);
