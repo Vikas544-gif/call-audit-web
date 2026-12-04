@@ -4,7 +4,7 @@ import { useStore, colr, fmtDur, api } from "../components/data";
 import { Gate, AdminNav, Modal, Detail } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
-import { weakParams } from "../../lib/defaults";
+import { weakParams, notScored } from "../../lib/defaults";
 
 const dayOf = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 const timeOf = (ts) => new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -36,7 +36,7 @@ export default function HistoryPage() {
       const head = ["Date", "Time", "Auditor", "Agent", "Centre", "TL", "Customer", "Contact ID", "Call Type", "Outcome", "QA Score %", "Result", "Call length (min)", ...params.map((p) => p.label + " %"), "Mistakes", "Weak parameters", "Why", "Feedback"];
       const aoa = [head, ...list.map((h) => {
         const i = info(h);
-        return [dayOf(h.ts), timeOf(h.ts), h.auditor || "-", h.rep, i.center, i.tl || "-", h.customer || "", h.contactId || "", h.type || "", h.outcome || "", h.total, h.total >= passMark ? "Pass" : "Fail", h.durationSec ? Math.round(h.durationSec / 6) / 10 : "",
+        return [dayOf(h.ts), timeOf(h.ts), h.auditor || "-", h.rep, i.center, i.tl || "-", h.customer || "", h.contactId || "", h.type || "", h.outcome || "", notScored(h) ? "Not scored" : h.total, notScored(h) ? "Not scored" : h.total >= passMark ? "Pass" : "Fail", h.durationSec ? Math.round(h.durationSec / 6) / 10 : "",
           ...params.map((p) => (h.sc[p.label] && h.sc[p.label].max ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : h.sc[p.label] && h.sc[p.label].na ? "BOD" : "")), (h.mistakes || []).length, weakParams(h, params, mcfg.weakPct).map((w) => w.label).join(", "), h.why || "", fb[h.ts] ? fb[h.ts].status : "Not sent"];
       })];
       const wb = XLSX.utils.book_new();
@@ -77,8 +77,8 @@ export default function HistoryPage() {
                   <td className="l">{h.customer || "-"}<small className="muted" style={{ display: "block" }}>{h.contactId || ""}</small></td>
                   <td className="l">{h.type}</td>
                   <td className="l">{h.outcome}</td>
-                  <td><span className="score" style={{ background: colr(h.total) }}>{h.total}%</span></td>
-                  <td><span className={"tag " + (h.total >= passMark ? "on1" : "bad")}>{h.total >= passMark ? "Pass" : "Fail"}</span></td>
+                  <td><span className="score" style={{ background: colr(h.total) }}>{notScored(h) ? "Not scored" : h.total + "%"}</span></td>
+                  <td><span className={"tag " + (notScored(h) ? "own" : h.total >= passMark ? "on1" : "bad")}>{notScored(h) ? "BOD" : h.total >= passMark ? "Pass" : "Fail"}</span></td>
                   <td style={{ color: nm ? "var(--bad)" : "var(--good)", fontWeight: 600 }}>{nm}</td>
                   <td style={{ color: wk ? "var(--warn)" : "var(--mute)", fontWeight: 600 }}>{wk}</td>
                   <td>{fb[h.ts] ? <span className={"tag " + (fb[h.ts].status === "Complete" ? "on1" : "warn1")} title={`Agent: ${fb[h.ts].agent ? "done" : "waiting"} · Trainer: ${fb[h.ts].trainer ? "done" : "waiting"} · TL: ${fb[h.ts].tl ? "done" : "waiting"}`}>{fb[h.ts].status}</span> : <span className="muted">Not sent</span>}</td>
