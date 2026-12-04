@@ -2,6 +2,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useStore, dl, TENURES } from "../components/data";
 import { Gate, AdminNav } from "../components/ui";
+import OrgSettings from "../components/OrgSettings";
 import { DEFAULT_PARAMS, DEFAULT_MAND } from "../../lib/defaults";
 import { parseMapping } from "../../lib/mapping";
 import { norm, uniqClean } from "../../lib/filters";
@@ -128,6 +129,8 @@ export default function SettingsPage() {
           <div className="row">{(S.auditors || []).map((a) => <span key={a} className="tag on1" style={{ padding: "5px 10px" }}>{a} <a style={{ cursor: "pointer", marginLeft: 6 }} onClick={() => S.saveAuditors((S.auditors || []).filter((x) => x !== a), true)}>✕</a></span>)}{!(S.auditors || []).length && <span className="muted">No auditors yet.</span>}</div>
           <div className="row"><input placeholder="Auditor name" value={nau} onChange={(e) => setNau(e.target.value)} /><button onClick={() => { const v = nau.trim(); if (v && !(S.auditors || []).some((a) => norm(a) === norm(v))) S.saveAuditors([...(S.auditors || []), v], true); setNau(""); }}>+ Add auditor</button></div>
         </div>
+
+        <OrgSettings S={S} />
 
         <div className="c">
           <H3>Pass mark</H3>
