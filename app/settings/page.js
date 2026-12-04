@@ -76,7 +76,7 @@ export default function SettingsPage() {
             <button onClick={addAgent}>+ Add agent</button>
           </div>
           <div className="sc"><table className="t"><thead><tr><th className="l">Agent Name</th><th>Center</th><th>TL Name</th><th>Onboarding Officer</th><th>Tenure</th><th>Agent Email</th><th>TL Email</th><th>Status</th><th></th></tr></thead><tbody>
-            {amap.map((a, i) => { const up = (k, v) => S.saveMap(amap.map((x, j) => (j === i ? { ...x, [k]: v } : x))); return (
+            {amap.map((a, i) => ({ a, i })).sort((x, y) => { const O = { thane: 0, pune: 1, "navi mumbai": 2, malad: 3 }; const r = (z) => { const k = (z.a.center || "").trim().toLowerCase(); return k in O ? O[k] : 9; }; return r(x) - r(y) || (x.a.name || "").trim().localeCompare((y.a.name || "").trim(), undefined, { sensitivity: "base" }); }).map(({ a, i }) => { const up = (k, v) => S.saveMap(amap.map((x, j) => (j === i ? { ...x, [k]: v } : x))); return (
               <tr key={i}>
                 <td className="l"><input value={a.name} onChange={(e) => up("name", e.target.value)} /></td>
                 <td><select value={a.center || ""} onChange={(e) => up("center", e.target.value)}><option value="">-</option>{allCenters.map((c) => <option key={c}>{c}</option>)}</select></td>
