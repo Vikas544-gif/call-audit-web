@@ -26,7 +26,7 @@ export async function GET(req) {
       const a = parse(av) || {};
       return Response.json({ fb: { rep: f.rep, date: String(a.date || "").split(",")[0], customer: a.customer || "", score: a.total, agentDone: Boolean(f.agent), trainerDone: Boolean(f.trainer), tlDone: Boolean(f.tl) } });
     }
-    if (roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
+    if (await roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
     const [flat, rflat] = await pipeline([["HGETALL", "fb"], ["HGETALL", "fbr"]]);
     const ans = {};
     for (let i = 0; i < (rflat || []).length; i += 2) ans[rflat[i]] = rflat[i + 1];
@@ -49,7 +49,7 @@ export async function POST(req) {
     const b = await req.json();
     // admin: get or create the feedback link of an audit
     if (b.action === "link") {
-      if (roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
+      if (await roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
       const ts = String(b.ts || "");
       const [av, cur] = await pipeline([["HGET", "audits", ts], ["HGET", "fbts", ts]]);
       const a = parse(av);
