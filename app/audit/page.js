@@ -171,9 +171,11 @@ export default function AuditPage() {
     if (!ag) { setErr("Choose an agent from the list."); return; }
     if (!customer.trim() && !contactId.trim()) { setErr("Enter the customer name or the contact ID, so the call is easy to find later."); return; }
     if (!auditor.trim()) { setErr("Enter the auditor name, so we know who audited the call."); return; }
-    try { localStorage.setItem("caaud", auditor.trim()); } catch {}
+    const aud = (() => { const t = auditor.trim(), lc = t.toLowerCase(), l = S.auditors || []; const ex = l.find((a) => String(a).trim().toLowerCase() === lc); if (ex) return ex; const m = l.filter((a) => String(a).trim().toLowerCase().startsWith(lc + " ")); return m.length === 1 ? m[0] : t; })();
+    if (aud !== auditor.trim()) setAuditor(aud);
+    try { localStorage.setItem("caaud", aud); } catch {}
     if (!files.length) return;
-    const meta = { customer, contactId, callType, strategy, cstatus, auditor }, list = [...files];
+    const meta = { customer, contactId, callType, strategy, cstatus, auditor: aud }, list = [...files];
     const doComb = combine && list.length > 1;
     const rowOf = (f, i) => ({ id: `${i}-${Date.now()}`, name: (doComb ? `Call ${i + 1}: ` : "") + f.name + (dur[fkey(f)] > 0 ? ` (${fmtDur(dur[fkey(f)])} min)` : ""), msg: "Waiting..." });
     const init = list.map(rowOf);
