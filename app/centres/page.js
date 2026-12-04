@@ -4,7 +4,7 @@ import { useStore, avg, rd, uniq, wkLbl, mandScore, heat, pct } from "../compone
 import { Gate, AdminNav, Stat, Grade, Combo, Drill } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
-import { ownerOf } from "../../lib/defaults";
+import { ownerOf, notScored } from "../../lib/defaults";
 
 const MEDAL = ["🥇", "🥈", "🥉"];
 
@@ -12,7 +12,7 @@ export default function CentresPage() {
   const S = useStore("full");
   const F = useFilters(S);
   const { params, amap, mcfg } = S;
-  const list = F.V.list;
+  const list = F.V.list.filter((h) => !notScored(h)), nsN = F.V.list.length - F.V.list.filter((h) => !notScored(h)).length;
   const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
   const weak = mcfg.weakPct;
 

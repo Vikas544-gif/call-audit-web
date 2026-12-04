@@ -4,7 +4,7 @@ import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, mandScore, pct, TENURES
 import { Gate, AdminNav, Combo, MixBar, Drill } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
-import { weakParams, ownerOf } from "../../lib/defaults";
+import { weakParams, ownerOf, notScored } from "../../lib/defaults";
 
 const shortWk = (l) => String(l).replace(/^Week\s*/i, "W").replace(/\s+/, " ");
 
@@ -12,7 +12,7 @@ export default function DashboardPage() {
   const S = useStore("full");
   const F = useFilters(S);
   const { params, amap, mcfg, tasks } = S;
-  const list = F.V.list, weak = mcfg.weakPct;
+  const list = F.V.list.filter((h) => !notScored(h)), nsN = F.V.list.length - F.V.list.filter((h) => !notScored(h)).length, weak = mcfg.weakPct;
 
   useEffect(() => {
     if (!S.configured || S.locked) return;
@@ -69,7 +69,7 @@ export default function DashboardPage() {
             {pulse.length ? pulse.map((p) => <div key={p.label} className="pb"><b>{Math.round(p.avg)}</b><i style={{ height: Math.max(6, Math.round(p.avg * 1.45)) }} /><span>{shortWk(p.label)}</span></div>) : <span style={{ opacity: 0.75, fontSize: 14 }}>No weekly data yet</span>}
           </div>
           <div className="hero-stats">
-            <div className="click" onClick={() => allPop("All audits in view", list)}><b>{list.length}</b><span>Audits</span></div>
+            <div className="click" onClick={() => allPop("All audits in view", list)}><b>{list.length}</b><span>Audits{nsN > 0 ? ` (+${nsN} not scored)` : ""}</span></div>
             <div><b>{mAvg == null ? "-" : Math.round(mAvg) + "%"}</b><span>Mandatory statements met</span></div>
             <div className="click" onClick={() => allPop("Audits needing follow-up", list.filter((h) => weakOf(h).length))}><b>{needF}</b><span>Audits needing follow-up</span></div>
             <div><b>{pending}</b><span>Follow-ups pending</span></div>

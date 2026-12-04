@@ -1,6 +1,6 @@
 import { configured, pipeline, roleOf, newId, parse } from "../../../lib/db";
 import { sendMail, mailConfigured, auditHtml, followHtml, originOf } from "../../../lib/mail";
-import { weakParams, MCFG } from "../../../lib/defaults";
+import { weakParams, MCFG, notScored } from "../../../lib/defaults";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -28,7 +28,7 @@ export async function POST(req) {
       const to = emails(ag.email);
       if (!to.length) { mail.agent = false; mail.agentErr = "Agent email is not set (Settings > Agent mapping)."; }
       else {
-        try { await sendMail({ to, cc: [...emails(ag.tlEmail), ...cc], subject: `Call audit: ${a.rep} - ${a.total}%`, html: auditHtml(a, weak) }); mail.agent = true; mail.agentErr = ""; }
+        try { await sendMail({ to, cc: [...emails(ag.tlEmail), ...cc], subject: `Call audit: ${a.rep} - ${notScored(a) ? "not scored (BOD)" : a.total + "%"}`, html: auditHtml(a, weak) }); mail.agent = true; mail.agentErr = ""; }
         catch (e) { mail.agent = false; mail.agentErr = e.message; }
       }
     }
