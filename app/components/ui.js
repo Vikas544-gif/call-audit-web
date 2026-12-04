@@ -395,7 +395,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
       api("/api/script?ts=" + r.ts).then(async (res) => { const j = await res.json(); if (on && res.ok && j.transcript) setScriptText(j.transcript); }).catch(() => {}).finally(() => { if (on) setScriptLoading(false); });
     }
     return () => { on = false; };
-  }, [r.ts, script, r.transcript]);
+  }, [r.ts, script, r.transcript, r.continuation && r.continuation.at]);
   const seekFn = audioSt === "ok" && audioSrc ? (t) => { const a = audioRef.current; if (a) { a.currentTime = t; const p = a.play(); if (p && p.catch) p.catch(() => {}); } } : null;
   const weak = weakParams(r, params, weakPct);
   const mine = (r.tasks || []).map((t) => ({ ...t, ...(taskMap[t.id] || {}) }));
