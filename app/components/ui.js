@@ -351,7 +351,8 @@ function DraftPopup({ r, info, weak, onClose }) {
   </div></div>, document.body);
 }
 
-export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script, audioUrl, onDelete, mailBtns }) {
+export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script, audioUrl, onDelete, mailBtns, onContinue }) {
+  const [cont, setCont] = useState({ busy: false, msg: "", err: "" });
   const clips = Array.isArray(r.clips) && r.clips.length > 1 ? r.clips : null;
   const audioRef = useRef(null);
   const [audioSrc, setAudioSrc] = useState(audioUrl || ""), [audioSt, setAudioSt] = useState(audioUrl ? "ok" : r.hasAudio && !clips ? "loading" : "none");
@@ -395,6 +396,16 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
           <div style={{ margin: "6px 0" }}><span className="muted">Customer</span> <b>{r.customer || "-"}</b>{r.contactId ? <span><span className="muted" style={{ marginLeft: 14 }}>Contact ID</span> <b>{r.contactId}</b></span> : null}</div>
           {r.openingDelay != null && <div style={{ margin: "4px 0" }}><span className={"tag " + ((r.delayPenalty || 0) > 0 ? "bad" : "on1")}>Opening delay: {r.openingDelay}s{(r.delayPenalty || 0) > 0 ? ` (-${r.delayPenalty} points taken off the opening)` : " (OK)"}</span></div>}
           <p style={{ margin: "4px 0" }}>{r.summary}</p>
+          {r.continued && r.continuation && <div style={{ margin: "6px 0" }}><span className="tag on1">Continuation added</span> <span className="muted" style={{ fontSize: 13 }}>{r.continuation.file}. Re-scored together: {r.continuation.prevTotal}% to {r.total}%</span></div>}
+          {onContinue && !r.continued && (r.naCount > 0 || r.incomplete) && (
+            <div style={{ margin: "8px 0" }}>
+              <label className="g" style={{ display: "inline-block", padding: "6px 12px", fontSize: 13.5, cursor: cont.busy ? "default" : "pointer", opacity: cont.busy ? 0.6 : 1, border: "1px solid var(--line, #ccd)", borderRadius: 8 }}>
+                + Add continuation call
+                <input type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.amr,.mp4" disabled={cont.busy} style={{ display: "none" }} onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return; setCont({ busy: true, msg: "Starting...", err: "" }); onContinue(f, (m) => setCont((c) => ({ ...c, msg: m }))).then(() => setCont({ busy: false, msg: "", err: "" })).catch((x) => setCont({ busy: false, msg: "", err: x.message || "Failed" })); }} />
+              </label>
+              <span className="muted" style={{ marginLeft: 10, fontSize: 13 }}>{cont.busy ? cont.msg : "Upload the agent's next call. Both calls are scored together and the BOD topics are scored from call 2."}</span>
+              {cont.err && <div style={{ color: "var(--bad)", fontSize: 13, marginTop: 4 }}>{cont.err}</div>}
+            </div>)}
           <small className="muted" style={{ display: "flex", gap: 14, flexWrap: "wrap" }}><span>{r.date}</span><span>Auditor: <b style={{ color: "var(--text)" }}>{r.auditor || "-"}</b></span><span>{r.type}</span>{r.durationSec ? <span>{fmtDur(r.durationSec)} min</span> : null}<span>{r.file}</span></small>
         </div>
       </div>
