@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { colr, rd, api, fmtDur } from "./data";
 import { parseTranscript, lineHasQuote } from "../../lib/transcript";
 import { weakParams, ownerOf } from "../../lib/defaults";
+import { openAuditMail, emailFor, WHO } from "../../lib/mailto";
 
 export const Logo = () => (
   <svg width="38" height="38" viewBox="0 0 38 38"><rect width="38" height="38" rx="10" style={{ fill: "var(--accent)" }} /><g fill="#fff"><rect x="7" y="16" width="3.6" height="6" rx="1.8" /><rect x="13" y="11" width="3.6" height="16" rx="1.8" /><rect x="19" y="7" width="3.6" height="24" rx="1.8" /><rect x="25" y="13" width="3.6" height="12" rx="1.8" /><rect x="31" y="17" width="3.6" height="4" rx="1.8" /></g></svg>
@@ -309,7 +310,7 @@ function ClipPlayer({ c, i }) {
     </div>);
 }
 
-export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script, audioUrl, onDelete }) {
+export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script, audioUrl, onDelete, mailBtns }) {
   const clips = Array.isArray(r.clips) && r.clips.length > 1 ? r.clips : null;
   const audioRef = useRef(null);
   const [audioSrc, setAudioSrc] = useState(audioUrl || ""), [audioSt, setAudioSt] = useState(audioUrl ? "ok" : r.hasAudio && !clips ? "loading" : "none");
@@ -397,6 +398,10 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
           <button className="g" disabled={busy} onClick={() => onSend("agent")}>Email audit to agent</button>
           {weak.length > 0 && <button className="g" disabled={busy} onClick={() => onSend("tasks")}>{(r.tasks || []).length ? "Resend follow-ups" : "Send follow-ups"}</button>}
         </div>}
+        {(onSend || mailBtns) && <div className="row noprint" style={{ marginTop: 8 }}>
+          <span className="muted" style={{ fontSize: 13 }}>Open in your mail app:</span>
+          {["agent", "trainer", "tl"].map((w) => <button key={w} className="g" title={emailFor(info, w) ? "To: " + emailFor(info, w) : "No " + WHO[w] + " email saved (Settings > Agents)"} onClick={() => openAuditMail(r, info, w)}>{"Mail " + WHO[w]}{emailFor(info, w) ? "" : " (no email)"}</button>)}
+        </div>}
       </div>
       <div className="c" style={{ borderLeft: "4px solid var(--bad)" }}><H3>Why the sale did / didn't happen</H3>{r.why}</div>
       <div className="c"><H3>Parameter scores</H3>
@@ -445,7 +450,7 @@ export function Gate({ S, title, children }) {
   return children;
 }
 
-const NAV = [["/dashboard", "Dashboard", "◈"], ["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/history", "History", "☰"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/settings", "Settings", "⚙"]];
+const NAV = [["/dashboard", "Dashboard", "◈"], ["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/history", "History", "☰"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/feedback", "Feedback", "✉"], ["/settings", "Settings", "⚙"]];
 export function AdminNav({ active, S, sub }) {
   const sv = S.save || { s: "idle" };
   return (
@@ -512,3 +517,4 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
     </Modal>
   );
                                                                                                                                                                  }
+
