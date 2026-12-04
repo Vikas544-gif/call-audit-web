@@ -25,7 +25,7 @@ button{background:#0b7a5b;color:#fff;border:0;border-radius:8px;padding:11px 18p
 <div class="opt"><label><input type="radio" name="dn" value="yes"> Yes</label><label><input type="radio" name="dn" value="partly"> Partly</label><label><input type="radio" name="dn" value="no"> No</label></div>
 <label>2. Date of training</label><input id="t_date" type="date">
 <label>3. Remarks</label><textarea id="t_rem" rows="3"></textarea>
-<label>Your name (trainer)</label><input id="t_name" type="text">
+<label>Your name (<span id="rolename">trainer</span>)</label><input id="t_name" type="text">
 <button id="got">Confirm</button><div id="msgt"></div>
 </div>
 </div>
@@ -43,6 +43,7 @@ const val = (n) => { const e = document.querySelector('input[name="' + n + '"]:c
     $("info").innerHTML = "<b>" + esc(f.rep) + "</b>" + (f.date ? " &middot; " + esc(f.date) : "") + (f.score != null ? " &middot; audit score <b>" + esc(f.score) + "%</b>" : "") +
       (f.customer ? "<p style='margin:6px 0'>Customer: <b>" + esc(f.customer) + "</b></p>" : "");
     if (as === "agent") { $("title").textContent = "Your feedback"; $("fa").style.display = "block"; if (f.agentDone) $("info").innerHTML += '<p class="ok">You already sent feedback. You can send it again to update it.</p>'; }
+    else if (as === "tl") { $("title").textContent = "TL confirmation"; $("rolename").textContent = "TL"; $("ft").style.display = "block"; if (f.tlDone) $("info").innerHTML += '<p class="ok">Already confirmed. You can send it again to update it.</p>'; }
     else if (as === "trainer") { $("title").textContent = "Training confirmation"; $("ft").style.display = "block"; if (f.trainerDone) $("info").innerHTML += '<p class="ok">Already confirmed. You can send it again to update it.</p>'; }
     else $("info").innerHTML += '<p class="err">This link is not valid.</p>';
   } catch (e) { $("info").innerHTML = '<span class="err">' + esc(e.message) + "</span>"; }
