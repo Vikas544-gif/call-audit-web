@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useStore, colr, fmtDur } from "../components/data";
+import { useStore, colr, fmtDur, api } from "../components/data";
 import { Gate, AdminNav, Modal, Detail } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
@@ -17,9 +17,12 @@ export default function HistoryPage() {
   const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
   const [open, setOpen] = useState(null), [more, setMore] = useState(100), [xbusy, setXbusy] = useState(false);
 
+  const [fb, setFb] = useState({});
+  const loadFb = () => api("/api/feedback").then((r) => r.json()).then((j) => { const m = {}; (j.items || []).forEach((x) => { m[x.ts] = x; }); setFb(m); }).catch(() => {});
   useEffect(() => {
     if (!S.configured || S.locked) return;
-    const t = setInterval(() => S.refresh(), 45000);
+    loadFb();
+    const t = setInterval(() => { S.refresh(); loadFb(); }, 45000);
     return () => clearInterval(t);
   }, [S.configured, S.locked]);
 
@@ -30,11 +33,11 @@ export default function HistoryPage() {
     setXbusy(true);
     try {
       const XLSX = await import("xlsx");
-      const head = ["Date", "Time", "Auditor", "Agent", "Centre", "TL", "Customer", "Contact ID", "Call Type", "Outcome", "QA Score %", "Result", "Call length (min)", ...params.map((p) => p.label + " %"), "Mistakes", "Weak parameters", "Why"];
+      const head = ["Date", "Time", "Auditor", "Agent", "Centre", "TL", "Customer", "Contact ID", "Call Type", "Outcome", "QA Score %", "Result", "Call length (min)", ...params.map((p) => p.label + " %"), "Mistakes", "Weak parameters", "Why", "Feedback"];
       const aoa = [head, ...list.map((h) => {
         const i = info(h);
         return [dayOf(h.ts), timeOf(h.ts), h.auditor || "-", h.rep, i.center, i.tl || "-", h.customer || "", h.contactId || "", h.type || "", h.outcome || "", h.total, h.total >= passMark ? "Pass" : "Fail", h.durationSec ? Math.round(h.durationSec / 6) / 10 : "",
-          ...params.map((p) => (h.sc[p.label] ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : "")), (h.mistakes || []).length, weakParams(h, params, mcfg.weakPct).map((w) => w.label).join(", "), h.why || ""];
+          ...params.map((p) => (h.sc[p.label] ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : "")), (h.mistakes || []).length, weakParams(h, params, mcfg.weakPct).map((w) => w.label).join(", "), h.why || "", fb[h.ts] ? fb[h.ts].status : "Not sent"];
       })];
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.aoa_to_sheet(aoa);
@@ -63,7 +66,7 @@ export default function HistoryPage() {
           </div>
           {!list.length ? <div className="empty">No audits match these filters. Run an audit on the Audit page or clear the filters.</div> : (
             <div className="sc hist"><table className="t dense"><thead><tr>
-              <th>Date</th><th className="l">Auditor</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">Customer</th><th className="l">Type</th><th className="l">Outcome</th><th>QA score</th><th>Result</th><th>Mistakes</th><th>Weak</th>
+              <th>Date</th><th className="l">Auditor</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">Customer</th><th className="l">Type</th><th className="l">Outcome</th><th>QA score</th><th>Result</th><th>Mistakes</th><th>Weak</th><th>Feedback</th>
             </tr></thead>
               <tbody>{list.slice(0, more).map((h) => { const i = info(h), nm = (h.mistakes || []).length, wk = weakParams(h, params, mcfg.weakPct).length; return (
                 <tr key={h.ts} className="rowlink" onClick={() => setOpen(h)}>
@@ -78,6 +81,7 @@ export default function HistoryPage() {
                   <td><span className={"tag " + (h.total >= passMark ? "on1" : "bad")}>{h.total >= passMark ? "Pass" : "Fail"}</span></td>
                   <td style={{ color: nm ? "var(--bad)" : "var(--good)", fontWeight: 600 }}>{nm}</td>
                   <td style={{ color: wk ? "var(--warn)" : "var(--mute)", fontWeight: 600 }}>{wk}</td>
+                  <td>{fb[h.ts] ? <span className={"tag " + (fb[h.ts].status === "Complete" ? "on1" : "warn1")} title={`Agent: ${fb[h.ts].agent ? "done" : "waiting"} · Trainer: ${fb[h.ts].trainer ? "done" : "waiting"}`}>{fb[h.ts].status}</span> : <span className="muted">Not sent</span>}</td>
                 </tr>); })}
               </tbody></table>
               {list.length > more && <div className="row noprint" style={{ justifyContent: "center", margin: "12px 0 4px" }}><button className="g" onClick={() => setMore(more + 200)}>Show more ({list.length - more} remaining)</button></div>}
@@ -85,7 +89,8 @@ export default function HistoryPage() {
           <p className="muted noprint" style={{ marginBottom: 0, fontSize: 13 }}>Click any row to open the full audit: mistakes, script, recording and follow-ups.</p>
         </div>
       </div>
-      {open && <Modal onClose={() => setOpen(null)}><Detail r={open} info={info(open)} params={params} weakPct={mcfg.weakPct} taskMap={taskMap} /></Modal>}
+      {open && <Modal onClose={() => setOpen(null)}><Detail r={open} info={info(open)} params={params} weakPct={mcfg.weakPct} taskMap={taskMap} mailBtns /></Modal>}
     </Gate>
   );
 }
+
