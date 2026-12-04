@@ -78,7 +78,7 @@ export default function AuditPage() {
 
   // ask the AI once, until the scoring job is done
   const scoreText = async (text, meta, params, mcfg, extra) => {
-    const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript: text, callType: meta.callType, params, mand: mandList(mcfg.mand), customer: meta.customer, contactId: meta.contactId, dropped: !!meta.dropped, dropNote: meta.dropNote || "", ...extra }) });
+    const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript: text, callType: meta.callType, params, mand: mandList(mcfg.mand), customer: meta.customer, contactId: meta.contactId, dropped: !!meta.dropped, dropNote: meta.dropNote || "", durationSec: meta.durationSec || 0, ...extra }) });
     const started = await safeJson(res);
     if (!res.ok) throw new Error(started.error || "Audit failed");
     // scoring runs as a small job so long calls never hit the server time limit - we ask until it is done
@@ -221,7 +221,7 @@ export default function AuditPage() {
             <label>Strategy<select value={strategy} onChange={(e) => setStrategy(e.target.value)}><option value="Auto">Auto (AI decides)</option>{STRATS.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label>Call status<select value={cstatus} onChange={(e) => setCstatus(e.target.value)}><option value="Auto">Auto (AI decides)</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
             <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 8 }}>
-              <label style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 600 }}><input type="checkbox" checked={dropped} onChange={(e) => setDropped(e.target.checked)} style={{ width: 17, height: 17, flex: "none", margin: 0 }} /> Call dropped / cut <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>(the agent had no chance to cover everything; those topics get BOD = benefit of doubt and are left out of the score)</span></label>
+              <label style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 600 }}><input type="checkbox" checked={dropped} onChange={(e) => setDropped(e.target.checked)} style={{ width: 17, height: 17, flex: "none", margin: 0 }} /> Call was cut? (optional) <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>The AI already checks this by itself from the call and gives BOD (benefit of doubt) only where the agent had no chance. Tick only to force it.</span></label>
               {dropped && <input type="text" value={dropNote} onChange={(e) => setDropNote(e.target.value)} placeholder="Short note (optional), e.g. customer line got cut after 2 minutes" />}
               {dropped && <div style={{ fontSize: 13, color: "var(--good)", fontWeight: 600 }}>{files.length > 1 ? `Continuation added: these ${files.length} recordings are audited together as one conversation, so topics covered in the next call are scored.` : "Optional: also add the agent's continuation call (the next call to this customer) in the box below. Both are audited together and the missed topics can be scored from it."}</div>}
             </div>
