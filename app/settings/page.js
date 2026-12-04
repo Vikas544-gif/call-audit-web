@@ -2,6 +2,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useStore, dl, TENURES } from "../components/data";
 import { Gate, AdminNav } from "../components/ui";
+import Logins from "../components/Logins";
 import OrgSettings from "../components/OrgSettings";
 import { DEFAULT_PARAMS, DEFAULT_MAND } from "../../lib/defaults";
 import { parseMapping } from "../../lib/mapping";
@@ -212,6 +213,7 @@ export default function SettingsPage() {
           </div>
           <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Needs MAIL_USER and MAIL_PASS (Gmail app password), or RESEND_API_KEY, in the Vercel environment variables.</p>
         </div>
+        <Logins centers={allCenters} />
       </div>
     </Gate>
   );
