@@ -4,6 +4,7 @@ import { useStore, avg, rd, uniq, pct } from "../components/data";
 import { Gate, AdminNav, Stat, Spark, PassPill, Grade, HBars, Drill } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
+import { openAuditMail, WHO } from "../../lib/mailto";
 
 const dayOf = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 
@@ -27,7 +28,7 @@ export default function AgentsPage() {
     const pass = au.filter((h) => h.total >= passMark).length;
     const lastTwo = au.slice(-2);
     return {
-      a, center: i.center, tl: i.tl, active: i.active, n: au.length,
+      a, info: i, lastAudit: au[au.length - 1], center: i.center, tl: i.tl, active: i.active, n: au.length,
       avg: rd(avg(au.map((h) => h.total)) || 0),
       pass, fail: au.length - pass,
       best: Math.max(...au.map((h) => h.total)),
@@ -70,7 +71,7 @@ export default function AgentsPage() {
         <div className="c" style={{ marginTop: 16 }}>
           <h3>All agents <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>click a row to see every call of that agent</span></h3>
           {!rows.length ? <div className="empty">No audits match these filters.</div> : (
-            <div className="sc"><table className="t"><thead><tr><th>#</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">TL</th><th>Audits</th><th>Avg score</th><th>Best</th><th>Pass</th><th>Fail</th><th>Pass rate</th><th>Last audit</th><th>Change</th><th>Recent scores</th></tr></thead>
+            <div className="sc"><table className="t"><thead><tr><th>#</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">TL</th><th>Audits</th><th>Avg score</th><th>Best</th><th>Pass</th><th>Fail</th><th>Pass rate</th><th>Last audit</th><th>Change</th><th>Recent scores</th><th className="noprint">Mail</th></tr></thead>
               <tbody>{rows.map((r, i) => (
                 <tr key={r.a} className="rowlink" onClick={() => agentPop(r.a)}>
                   <td>{i + 1}</td>
@@ -86,6 +87,7 @@ export default function AgentsPage() {
                   <td>{dayOf(r.last)}</td>
                   <td>{r.delta == null ? <span className="muted">-</span> : <span style={{ color: r.delta > 0 ? "var(--good)" : r.delta < 0 ? "var(--bad)" : "var(--mute)", fontWeight: 600 }}>{r.delta > 0 ? "▲" : r.delta < 0 ? "▼" : "–"} {Math.abs(r.delta)}</span>}</td>
                   <td><Spark data={r.spark} weak={weak} /></td>
+                  <td className="noprint" onClick={(e) => e.stopPropagation()}><select className="mailsel" value="" title="Opens your mail app with this agent's last audit" onChange={(e) => { const w = e.target.value; if (w) openAuditMail(r.lastAudit, r.info, w); }}><option value="">Mail...</option>{["agent", "trainer", "tl"].map((w) => <option key={w} value={w}>{WHO[w]}</option>)}</select></td>
                 </tr>))}
               </tbody></table></div>)}
         </div>
@@ -95,3 +97,4 @@ export default function AgentsPage() {
     </Gate>
   );
 }
+

@@ -2,6 +2,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useStore, dl, TENURES } from "../components/data";
 import { Gate, AdminNav } from "../components/ui";
+import OrgSettings from "../components/OrgSettings";
 import { DEFAULT_PARAMS, DEFAULT_MAND } from "../../lib/defaults";
 import { parseMapping } from "../../lib/mapping";
 import { norm, uniqClean } from "../../lib/filters";
@@ -14,7 +15,7 @@ export default function SettingsPage() {
   const [nc, setNc] = useState(""), [bulk, setBulk] = useState(""), [order, setOrder] = useState("agent-tl"), [msg, setMsg] = useState("");
   const [nau, setNau] = useState(""), [fileMsg, setFileMsg] = useState("");
   const fileRef = useRef(null);
-  const [na, setNa] = useState({ name: "", center: "", tl: "", oo: "", tenure: TENURES[0], email: "", tlEmail: "" });
+  const [na, setNa] = useState({ name: "", center: "", tl: "", oo: "", tenure: TENURES[0], email: "", tlEmail: "", trainerEmail: "" });
   const parsed = useMemo(() => parseMapping(bulk, order), [bulk, order]);
   const allCenters = uniqClean([...centers, ...amap.map((a) => a.center)]);
 
@@ -23,8 +24,8 @@ export default function SettingsPage() {
     if (!name) return;
     if (amap.some((a) => norm(a.name) === norm(name))) { alert("This agent already exists."); return; }
     const center = (na.center || centers[0] || "").trim();
-    S.saveMap([...amap, { name, center, tl: na.tl.trim(), oo: na.oo.trim(), tenure: na.tenure, email: na.email.trim(), tlEmail: na.tlEmail.trim(), active: true }], true);
-    setNa({ name: "", center: na.center, tl: na.tl, oo: na.oo, tenure: na.tenure, email: "", tlEmail: na.tlEmail });
+    S.saveMap([...amap, { name, center, tl: na.tl.trim(), oo: na.oo.trim(), tenure: na.tenure, email: na.email.trim(), tlEmail: na.tlEmail.trim(), trainerEmail: na.trainerEmail.trim(), active: true }], true);
+    setNa({ name: "", center: na.center, tl: na.tl, oo: na.oo, tenure: na.tenure, email: "", tlEmail: na.tlEmail, trainerEmail: na.trainerEmail });
   };
   const doImport = () => {
     const m = [...amap], cs = [...centers];
@@ -73,10 +74,11 @@ export default function SettingsPage() {
             <select value={na.tenure} onChange={(e) => setNa({ ...na, tenure: e.target.value })}>{TENURES.map((t) => <option key={t}>{t}</option>)}</select>
             <input placeholder="Agent email" value={na.email} onChange={(e) => setNa({ ...na, email: e.target.value })} />
             <input placeholder="TL email" value={na.tlEmail} onChange={(e) => setNa({ ...na, tlEmail: e.target.value })} />
+            <input placeholder="Trainer email" value={na.trainerEmail} onChange={(e) => setNa({ ...na, trainerEmail: e.target.value })} />
             <button onClick={addAgent}>+ Add agent</button>
           </div>
-          <div className="sc"><table className="t"><thead><tr><th className="l">Agent Name</th><th>Center</th><th>TL Name</th><th>Onboarding Officer</th><th>Tenure</th><th>Agent Email</th><th>TL Email</th><th>Status</th><th></th></tr></thead><tbody>
-            {amap.map((a, i) => ({ a, i })).sort((x, y) => { const O = { thane: 0, pune: 1, "navi mumbai": 2, malad: 3 }; const r = (z) => { const k = (z.a.center || "").trim().toLowerCase(); return k in O ? O[k] : 9; }; return r(x) - r(y) || (x.a.name || "").trim().localeCompare((y.a.name || "").trim(), undefined, { sensitivity: "base" }); }).map(({ a, i }) => { const up = (k, v) => S.saveMap(amap.map((x, j) => (j === i ? { ...x, [k]: v } : x))); return (
+          <div className="sc"><table className="t"><thead><tr><th className="l">Agent Name</th><th>Center</th><th>TL Name</th><th>Onboarding Officer</th><th>Tenure</th><th>Agent Email</th><th>TL Email</th><th>Trainer Email</th><th>Status</th><th></th></tr></thead><tbody>
+            {amap.map((a, i) => { const up = (k, v) => S.saveMap(amap.map((x, j) => (j === i ? { ...x, [k]: v } : x))); return (
               <tr key={i}>
                 <td className="l"><input value={a.name} onChange={(e) => up("name", e.target.value)} /></td>
                 <td><select value={a.center || ""} onChange={(e) => up("center", e.target.value)}><option value="">-</option>{allCenters.map((c) => <option key={c}>{c}</option>)}</select></td>
@@ -85,10 +87,11 @@ export default function SettingsPage() {
                 <td><select value={a.tenure || ""} onChange={(e) => up("tenure", e.target.value)}><option value="">-</option>{TENURES.map((t) => <option key={t}>{t}</option>)}</select></td>
                 <td><input value={a.email || ""} onChange={(e) => up("email", e.target.value)} /></td>
                 <td><input value={a.tlEmail || ""} onChange={(e) => up("tlEmail", e.target.value)} /></td>
+                <td><input value={a.trainerEmail || ""} onChange={(e) => up("trainerEmail", e.target.value)} /></td>
                 <td><select value={a.active !== false ? "1" : "0"} onChange={(e) => up("active", e.target.value === "1")}><option value="1">Active</option><option value="0">Inactive</option></select></td>
                 <td><button className="g" onClick={() => S.saveMap(amap.filter((_, j) => j !== i), true)}>Remove</button></td>
               </tr>); })}
-            {!amap.length && <tr><td colSpan={9} className="muted">No agents yet. Add one above or paste from Excel below.</td></tr>}
+            {!amap.length && <tr><td colSpan={10} className="muted">No agents yet. Add one above or paste from Excel below.</td></tr>}
           </tbody></table></div>
           <div className="row"><span className="muted">{amap.length} agents</span><button className="g" disabled={!amap.length} onClick={() => dl("agent-mapping.csv", [["Center", "Agent Name", "TL Name", "Status", "Onboarding Officer", "Tenure", "Agent Email", "TL Email"], ...amap.map((a) => [a.center, a.name, a.tl, a.active !== false ? "Active" : "Inactive", a.oo, a.tenure, a.email, a.tlEmail])])}>Download mapping (Excel)</button></div>
 
@@ -126,6 +129,8 @@ export default function SettingsPage() {
           <div className="row">{(S.auditors || []).map((a) => <span key={a} className="tag on1" style={{ padding: "5px 10px" }}>{a} <a style={{ cursor: "pointer", marginLeft: 6 }} onClick={() => S.saveAuditors((S.auditors || []).filter((x) => x !== a), true)}>✕</a></span>)}{!(S.auditors || []).length && <span className="muted">No auditors yet.</span>}</div>
           <div className="row"><input placeholder="Auditor name" value={nau} onChange={(e) => setNau(e.target.value)} /><button onClick={() => { const v = nau.trim(); if (v && !(S.auditors || []).some((a) => norm(a) === norm(v))) S.saveAuditors([...(S.auditors || []), v], true); setNau(""); }}>+ Add auditor</button></div>
         </div>
+
+        <OrgSettings S={S} />
 
         <div className="c">
           <H3>Pass mark</H3>
@@ -211,3 +216,4 @@ export default function SettingsPage() {
     </Gate>
   );
 }
+

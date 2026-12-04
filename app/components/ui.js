@@ -1,9 +1,11 @@
 "use client";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { colr, rd, api, fmtDur } from "./data";
 import { parseTranscript, lineHasQuote } from "../../lib/transcript";
 import { weakParams, ownerOf } from "../../lib/defaults";
+import { openAuditMail, openDraftMail, emailFor, WHO } from "../../lib/mailto";
 
 export const Logo = () => (
   <svg width="38" height="38" viewBox="0 0 38 38"><rect width="38" height="38" rx="10" style={{ fill: "var(--accent)" }} /><g fill="#fff"><rect x="7" y="16" width="3.6" height="6" rx="1.8" /><rect x="13" y="11" width="3.6" height="16" rx="1.8" /><rect x="19" y="7" width="3.6" height="24" rx="1.8" /><rect x="25" y="13" width="3.6" height="12" rx="1.8" /><rect x="31" y="17" width="3.6" height="4" rx="1.8" /></g></svg>
@@ -309,7 +311,47 @@ function ClipPlayer({ c, i }) {
     </div>);
 }
 
-export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script, audioUrl, onDelete }) {
+function DraftPopup({ r, info, weak, onClose }) {
+  const keys = Object.keys(r.sc || {});
+  const weakSet = new Set(weak.map((w) => w.label));
+  const [trainers, setTrainers] = useState(emailFor(info, "trainer") ? [emailFor(info, "trainer")] : []);
+  const [to, setTo] = useState(emailFor(info, "trainer"));
+  const [sel, setSel] = useState(() => keys.filter((k) => weakSet.has(k)));
+  const [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let on = true;
+    api("/api/store").then((res) => res.json()).then((j) => {
+      if (!on) return;
+      const list = [...new Set((j.amap || []).map((a) => String(a.trainerEmail || "").trim()).filter(Boolean))].sort();
+      const own = emailFor(info, "trainer");
+      setTrainers(own && !list.includes(own) ? [own, ...list] : list);
+    }).catch(() => {});
+    return () => { on = false; };
+  }, []);
+  const toggle = (k) => setSel((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  const go = async () => {
+    if (!to) return window.alert("Pick a trainer first. Trainer emails are saved in Settings > Agents.");
+    if (!sel.length) return window.alert("Pick at least one focus parameter.");
+    setBusy(true);
+    await openDraftMail(r, to, keys.filter((k) => sel.includes(k)).map((k) => { const v = r.sc[k]; return k + (v && v.max ? " (" + Math.round((v.s / v.max) * 100) + "%)" : ""); }), note);
+    setBusy(false); onClose();
+  };
+  return createPortal(<div className="mod noprint" style={{ zIndex: 60 }} onClick={onClose}><div className="mbox" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
+    <div className="xb"><button className="g" onClick={onClose}>Close ✕</button></div>
+    <h2 style={{ margin: "0 0 4px" }}>Send Draft</h2>
+    <p className="muted" style={{ marginTop: 0 }}>Pick the trainer and the focus parameters. Your mail app opens with a ready draft and the trainer confirm link. You press Send there.</p>
+    <div className="row" style={{ margin: "10px 0" }}><label style={{ fontWeight: 600 }}>Trainer</label>
+      <select value={to} onChange={(e) => setTo(e.target.value)} style={{ minWidth: 260 }}><option value="">{trainers.length ? "Select trainer email" : "No trainer emails saved (Settings > Agents)"}</option>{trainers.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+    <div className="muted" style={{ margin: "6px 0" }}>Focus parameters (weak ones are pre-selected)</div>
+    <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>{keys.map((k) => { const v = r.sc[k], p = v && v.max ? Math.round((v.s / v.max) * 100) : null, on = sel.includes(k); return (
+      <label key={k} className="chip" style={{ cursor: "pointer", padding: "5px 12px", borderColor: on ? "var(--accent, #2563eb)" : undefined, background: on ? "rgba(37,99,235,.12)" : undefined }}>
+        <input type="checkbox" checked={on} onChange={() => toggle(k)} style={{ marginRight: 6 }} />{k}{p != null && <span className="muted"> {p}%</span>}</label>); })}</div>
+    <textarea placeholder="Note for the trainer (optional)" value={note} onChange={(e) => setNote(e.target.value)} rows={4} style={{ width: "100%", margin: "14px 0 8px", boxSizing: "border-box" }} />
+    <div style={{ paddingBottom: 14 }}><button disabled={busy} onClick={go}>Open mail draft</button></div>
+  </div></div>, document.body);
+}
+
+export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script, audioUrl, onDelete, mailBtns }) {
   const clips = Array.isArray(r.clips) && r.clips.length > 1 ? r.clips : null;
   const audioRef = useRef(null);
   const [audioSrc, setAudioSrc] = useState(audioUrl || ""), [audioSt, setAudioSt] = useState(audioUrl ? "ok" : r.hasAudio && !clips ? "loading" : "none");
@@ -341,6 +383,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
   const mine = (r.tasks || []).map((t) => ({ ...t, ...(taskMap[t.id] || {}) }));
   const mand = r.mandatory || [];
   const mail = r.mail || {};
+  const [draftOpen, setDraftOpen] = useState(false);
   const err = [mail.agentErr, mail.trainerErr, mail.tlErr, mail.err].filter(Boolean);
   return (
     <SeekCtx.Provider value={seekFn}>
@@ -397,6 +440,12 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
           <button className="g" disabled={busy} onClick={() => onSend("agent")}>Email audit to agent</button>
           {weak.length > 0 && <button className="g" disabled={busy} onClick={() => onSend("tasks")}>{(r.tasks || []).length ? "Resend follow-ups" : "Send follow-ups"}</button>}
         </div>}
+        {(onSend || mailBtns) && <div className="row noprint" style={{ marginTop: 8 }}>
+          <span className="muted" style={{ fontSize: 13 }}>Open in your mail app:</span>
+          {["agent", "trainer", "tl"].map((w) => <button key={w} className="g" title={emailFor(info, w) ? "To: " + emailFor(info, w) : "No " + WHO[w] + " email saved (Settings > Agents)"} onClick={() => openAuditMail(r, info, w)}>{"Mail " + WHO[w]}{emailFor(info, w) ? "" : " (no email)"}</button>)}
+          <button onClick={() => setDraftOpen(true)}>Send Draft</button>
+          {draftOpen && <DraftPopup r={r} info={info} weak={weak} onClose={() => setDraftOpen(false)} />}
+        </div>}
       </div>
       <div className="c" style={{ borderLeft: "4px solid var(--bad)" }}><H3>Why the sale did / didn't happen</H3>{r.why}</div>
       <div className="c"><H3>Parameter scores</H3>
@@ -445,7 +494,7 @@ export function Gate({ S, title, children }) {
   return children;
 }
 
-const NAV = [["/dashboard", "Dashboard", "◈"], ["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/history", "History", "☰"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/settings", "Settings", "⚙"]];
+const NAV = [["/dashboard", "Dashboard", "◈"], ["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/history", "History", "☰"], ["/hierarchy", "Hierarchy", "⛓"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/feedback", "Feedback", "✉"], ["/archive", "Recordings archive", "⛁"], ["/settings", "Settings", "⚙"]];
 export function AdminNav({ active, S, sub }) {
   const sv = S.save || { s: "idle" };
   return (
@@ -499,7 +548,7 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
   const [sel, setSel] = useState(null);
   if (!pop) return null;
   const items = [...(pop.items || [])].sort((a, b) => b.ts - a.ts);
-  if (sel) return <Modal onClose={onClose}><div className="row" style={{ marginBottom: 6 }}><button className="g" onClick={() => setSel(null)}>← Back to {pop.title}</button></div><Detail key={sel.ts} r={sel} info={info(sel)} params={params} weakPct={weakPct} taskMap={taskMap} /></Modal>;
+  if (sel) return <Modal onClose={onClose}><div className="row" style={{ marginBottom: 6 }}><button className="g" onClick={() => setSel(null)}>← Back to {pop.title}</button></div><Detail key={sel.ts} r={sel} info={info(sel)} params={params} weakPct={weakPct} taskMap={taskMap} mailBtns /></Modal>;
   return (
     <Modal onClose={onClose}>
       <div className="dr-h"><h2>{pop.title}</h2>{pop.sub ? <p>{pop.sub}</p> : null}</div>
@@ -512,3 +561,4 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
     </Modal>
   );
                                                                                                                                                                  }
+

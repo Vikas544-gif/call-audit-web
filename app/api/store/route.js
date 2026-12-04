@@ -38,7 +38,7 @@ export async function GET(req) {
   try {
     if (scope === "audit") {
       const o = await readCfg();
-      const amap = (o.amap || []).map(({ email, tlEmail, ...rest }) => rest);
+      const amap = (o.amap || []).map(({ email, tlEmail, trainerEmail, ...rest }) => rest);
       const c = o.mcfg3 || {};
       const mcfg3 = { auto: c.auto, weakPct: c.weakPct, calib: c.calib, mand: c.mand, delayOn: c.delayOn, delaySec: c.delaySec, delayPct: c.delayPct, delayParam: c.delayParam };
       const body = { configured: true, role, params3: o.params3, centers: o.centers, amap, mcfg3, auditors: o.auditors || [] };
@@ -180,3 +180,4 @@ export async function POST(req) {
     return Response.json({ error: e.message }, { status: 500 });
   }
 }
+

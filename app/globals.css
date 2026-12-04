@@ -503,3 +503,14 @@ input,select,textarea{border-radius:12px}
 .t:has(thead th:nth-child(9)) td:nth-child(6) input{min-width:300px}
 .t:has(thead th:nth-child(9)) td:nth-child(7) input{min-width:210px}
 .t:has(thead th:nth-child(9)) td:nth-child(8) select{min-width:120px}
+
+/* agent table with the extra Trainer Email column (10 columns) */
+.t:has(thead th:nth-child(10)) td:nth-child(2) select{min-width:130px}
+.t:has(thead th:nth-child(10)) td:nth-child(3) input{min-width:210px}
+.t:has(thead th:nth-child(10)) td:nth-child(4) input{min-width:230px}
+.t:has(thead th:nth-child(10)) td:nth-child(5) select{min-width:200px}
+.t:has(thead th:nth-child(10)) td:nth-child(6) input{min-width:300px}
+.t:has(thead th:nth-child(10)) td:nth-child(7) input{min-width:210px}
+.t:has(thead th:nth-child(10)) td:nth-child(8) input{min-width:300px}
+.t:has(thead th:nth-child(10)) td:nth-child(9) select{min-width:120px}
+.mailsel{min-width:96px}
