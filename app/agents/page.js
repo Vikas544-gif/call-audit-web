@@ -1,4 +1,5 @@
 "use client";
+import { notScored } from "../../lib/defaults";
 import { useEffect, useState } from "react";
 import { useStore, avg, rd, uniq, pct } from "../components/data";
 import { Gate, AdminNav, Stat, Spark, PassPill, Grade, HBars, Drill } from "../components/ui";
@@ -12,7 +13,7 @@ export default function AgentsPage() {
   const S = useStore("full");
   const F = useFilters(S);
   const { amap, mcfg } = S;
-  const list = F.V.list;
+  const list = F.V.list.filter((h) => !notScored(h)), nsN = F.V.list.length - F.V.list.filter((h) => !notScored(h)).length;
   const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
   const weak = mcfg.weakPct;
 
