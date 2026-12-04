@@ -494,7 +494,7 @@ export function Gate({ S, title, children }) {
   return children;
 }
 
-const NAV = [["/dashboard", "Dashboard", "◈"], ["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/history", "History", "☰"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/feedback", "Feedback", "✉"], ["/settings", "Settings", "⚙"]];
+const NAV = [["/dashboard", "Dashboard", "◈"], ["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/history", "History", "☰"], ["/hierarchy", "Hierarchy", "⛓"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/feedback", "Feedback", "✉"], ["/settings", "Settings", "⚙"]];
 export function AdminNav({ active, S, sub }) {
   const sv = S.save || { s: "idle" };
   return (
