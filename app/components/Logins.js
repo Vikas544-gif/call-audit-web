@@ -48,7 +48,16 @@ export default function Logins({ centers }) {
         <button disabled={!nu.id || !nu.center || nu.password.length < 6} onClick={() => run({ action: "auth-user", ...nu }, "Login " + nu.id + " saved", () => setNu({ id: "", center: nu.center, password: "" }))}>Add login</button>
       </div>
 
-      <h4>3. AI keys per centre (2 per centre, free keys only)</h4>
+      <h4>3. Shared AI key pool (all centres, free keys only)</h4>
+      <p className="muted" style={{ marginTop: 0 }}>Add as many free keys as you have (up to 20). Audits rotate through them and skip a key for a while when its limit is used up. Keys of different Google projects have separate free limits; several keys of the same project share one. Keys are never shown again (only the last 4 characters).</p>
+      {(info.pool || []).map((x, i) => <div className="row" key={i}><span className="tag on1">{x.p} ...{x.tail}</span><button className="ghost" onClick={() => run({ action: "auth-delpool", index: i }, "Key removed")}>Remove</button></div>)}
+      <div className="row">
+        <select value={(kv["pool|0"] || { provider: "gemini" }).provider} onChange={(e) => kset("pool", 0, "provider", e.target.value)}>{PROV.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+        <input type="password" autoComplete="off" placeholder="Paste key" value={(kv["pool|0"] || { key: "" }).key} onChange={(e) => kset("pool", 0, "key", e.target.value)} />
+        <button disabled={!kv["pool|0"] || kv["pool|0"].key.length < 15} onClick={() => run({ action: "auth-pool", provider: kv["pool|0"].provider, key: kv["pool|0"].key }, "Key added to the pool", () => kset("pool", 0, "key", ""))}>Add to pool</button>
+      </div>
+
+      <h4>4. Optional: keys only for one centre (2 per centre)</h4>
       <p className="muted" style={{ marginTop: 0 }}>A centre's audits use its own keys first, then the shared ones. Keys are stored on the server and never shown again (only the last 4 characters).</p>
       {centers.map((c) => <div key={c} style={{ margin: "8px 0" }}><b>{c}</b>
         {[0, 1].map((s) => { const cur = (info.keys[c] || [])[s], f = kv[c + "|" + s] || { provider: "gemini", key: "" };
