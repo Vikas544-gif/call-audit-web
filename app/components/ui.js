@@ -40,15 +40,17 @@ export function ThemePicker() {
 }
 
 export function Lock({ onUnlock, wrong, title }) {
-  const [p, setP] = useState("");
+  const [p, setP] = useState(""), [id, setId] = useState("");
+  const go = () => { if (p) onUnlock(id.trim() ? id.trim().toLowerCase() + ":" + p : p); };
   return (
     <div className="lock">
       <div className="lb"><Logo />Sales Call Audit</div>
       <h3 style={{ marginTop: 0 }}>{title}</h3>
-      <p className="muted" style={{ marginTop: 0 }}>Enter the password to continue.</p>
-      <input type="password" autoFocus style={{ width: "100%" }} placeholder="Password" value={p} onChange={(e) => setP(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && p) onUnlock(p); }} />
-      {wrong && <p style={{ color: "var(--bad)", fontSize: 13, margin: "8px 0 0" }}>Wrong password for this page. Try again.</p>}
-      <div style={{ marginTop: 12 }}><button disabled={!p} onClick={() => onUnlock(p)}>Open</button></div>
+      <p className="muted" style={{ marginTop: 0 }}>Enter your ID and password to continue.</p>
+      <input autoFocus autoCapitalize="none" autoComplete="username" style={{ width: "100%", marginBottom: 8 }} placeholder="ID (centre ID or owner)" value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(); }} />
+      <input type="password" autoComplete="current-password" style={{ width: "100%" }} placeholder="Password" value={p} onChange={(e) => setP(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(); }} />
+      {wrong && <p style={{ color: "var(--bad)", fontSize: 13, margin: "8px 0 0" }}>Wrong ID or password. Try again.</p>}
+      <div style={{ marginTop: 12 }}><button disabled={!p} onClick={go}>Open</button></div>
     </div>
   );
 }
@@ -528,7 +530,7 @@ export function AdminNav({ active, S, sub }) {
   return (
     <header className="top">
       <div className="brand"><img src="/logo.png" alt="Infinity Smart Service" className="brandlogo" /><div><b>Sales Call Audit</b><span>{sub}</span></div></div>
-      <nav className="tabs">{NAV.map(([h, n, ic]) => <Link key={h} href={h} prefetch={true} className={active === h ? "on" : ""}><i className="ni" aria-hidden="true">{ic}</i>{n}</Link>)}<a href="/audit"><i className="ni" aria-hidden="true">↗</i>Audit page</a></nav>
+      <nav className="tabs">{NAV.filter(([h]) => S.role !== "center" || ["/dashboard", "/history", "/calls"].includes(h)).map(([h, n, ic]) => <Link key={h} href={h} prefetch={true} className={active === h ? "on" : ""}><i className="ni" aria-hidden="true">{ic}</i>{n}</Link>)}<a href="/audit"><i className="ni" aria-hidden="true">↗</i>Audit page</a></nav>
       {sv.s !== "idle" && <span className={"tag " + (sv.s === "error" ? "bad" : sv.s === "saving" ? "warn1" : "on1")} style={{ background: "var(--card)" }}>{sv.s === "saving" ? "Saving..." : sv.s === "saved" ? "Saved ✓" : "Save failed: " + sv.msg}</span>}
       <ThemePicker />
     </header>
