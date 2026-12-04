@@ -8,7 +8,7 @@ export async function POST(req) {
       body,
       request: req,
       onBeforeGenerateToken: async (pathname, clientPayload) => {
-        if (!roleOf(req, clientPayload || "")) throw new Error("locked");
+        if (!await roleOf(req, clientPayload || "")) throw new Error("locked");
         return { allowedContentTypes: ["audio/*", "video/*", "application/ogg", "application/octet-stream"], maximumSizeInBytes: 200 * 1024 * 1024, addRandomSuffix: true };
       },
       onUploadCompleted: async () => {},
