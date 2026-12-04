@@ -81,7 +81,7 @@ export default function HistoryPage() {
                   <td><span className={"tag " + (h.total >= passMark ? "on1" : "bad")}>{h.total >= passMark ? "Pass" : "Fail"}</span></td>
                   <td style={{ color: nm ? "var(--bad)" : "var(--good)", fontWeight: 600 }}>{nm}</td>
                   <td style={{ color: wk ? "var(--warn)" : "var(--mute)", fontWeight: 600 }}>{wk}</td>
-                  <td>{fb[h.ts] ? <span className={"tag " + (fb[h.ts].status === "Complete" ? "on1" : "warn1")} title={`Agent: ${fb[h.ts].agent ? "done" : "waiting"} · Trainer: ${fb[h.ts].trainer ? "done" : "waiting"}`}>{fb[h.ts].status}</span> : <span className="muted">Not sent</span>}</td>
+                  <td>{fb[h.ts] ? <span className={"tag " + (fb[h.ts].status === "Complete" ? "on1" : "warn1")} title={`Agent: ${fb[h.ts].agent ? "done" : "waiting"} · Trainer: ${fb[h.ts].trainer ? "done" : "waiting"} · TL: ${fb[h.ts].tl ? "done" : "waiting"}`}>{fb[h.ts].status}</span> : <span className="muted">Not sent</span>}</td>
                 </tr>); })}
               </tbody></table>
               {list.length > more && <div className="row noprint" style={{ justifyContent: "center", margin: "12px 0 4px" }}><button className="g" onClick={() => setMore(more + 200)}>Show more ({list.length - more} remaining)</button></div>}
