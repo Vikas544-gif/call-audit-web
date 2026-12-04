@@ -68,7 +68,7 @@ export default function CallsPage() {
     const n = mine.findIndex((x) => x.ts === h.ts) + 1, i = info(h), nm = (h.mistakes || []).length, wk = weakOf(h).length;
     return (
       <div key={h.ts} className="cd" onClick={() => setOpen({ key: g ? g.key : custKey(h), ts: h.ts })}>
-        <div className="h"><div><b>{h.customer || "Customer not named"}</b><small>{h.contactId ? "ID " + h.contactId : "No contact ID"}</small></div><span className="score" style={{ background: colr(h.total) }}>{notScored(h) ? "Not scored" : h.total + "%"}</span></div>
+        <div className="h"><div><b>{h.customer || "Customer not named"}</b><small>{h.contactId ? "ID " + h.contactId : "No contact ID"}</small></div><span className="score" style={{ background: notScored(h) ? "#8a93a6" : colr(h.total) }}>{notScored(h) ? "Not scored" : h.total + "%"}</span></div>
         <div className="cu">{h.rep}<span className="muted" style={{ fontWeight: 400 }}>, {i.center}, TL {i.tl || "-"}</span></div>
         <div className="m"><span>Audit {n} of {mine.length}</span><span style={{ color: nm ? "var(--bad)" : "var(--good)" }}>{nm} mistake{nm === 1 ? "" : "s"}</span><span>{wk} weak</span><span>{h.outcome}</span>{h.naCount > 0 && <span className="tag own" title="Benefit of doubt: parameters not scored">BOD: {h.naCount}</span>}{h.incomplete && <span className="tag bad" title={h.incompleteReason || ""}>Call cut / incomplete</span>}{h.followup && <span className="tag own">Follow-up #{h.followup.n}</span>}{h.clips && h.clips.length > 1 && <span className="tag own">{h.clips.length} calls in one audit</span>}{h.cmp && h.cmp.delta != null && <span style={{ color: h.cmp.delta > 0 ? "var(--good)" : h.cmp.delta < 0 ? "var(--bad)" : "var(--mute)" }}>{h.cmp.delta > 0 ? "▲" : h.cmp.delta < 0 ? "▼" : "–"} {Math.abs(h.cmp.delta)} pts</span>}</div>
         <small style={{ marginTop: 10, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}><span>{dayOf(h.ts)}, {timeOf(h.ts)}</span><span>{h.type}</span>{h.durationSec ? <span>{fmtDur(h.durationSec)} min</span> : null}<button className="cdx" disabled={busy} onClick={(e) => { e.stopPropagation(); askOne(h); }} aria-label="Delete this audit">Delete</button></small>
@@ -79,10 +79,10 @@ export default function CallsPage() {
     const L = g.latest, nm = g.calls.reduce((x, c) => x + (c.mistakes || []).length, 0);
     return (
       <div key={g.key} className="cd grp" onClick={() => setOpen({ key: g.key, ts: L.ts })}>
-        <div className="h"><div><b>{L.customer || "Customer not named"}</b><small>{L.contactId ? "ID " + L.contactId : "No contact ID"}</small></div><span className="score" style={{ background: colr(L.total) }} title="Latest call">{notScored(L) ? "Not scored" : L.total + "%"}</span></div>
+        <div className="h"><div><b>{L.customer || "Customer not named"}</b><small>{L.contactId ? "ID " + L.contactId : "No contact ID"}</small></div><span className="score" style={{ background: notScored(L) ? "#8a93a6" : colr(L.total) }} title="Latest call">{notScored(L) ? "Not scored" : L.total + "%"}</span></div>
         <div className="cu">{g.reps.join(", ")}<span className="muted" style={{ fontWeight: 400 }}>, {info(L).center}</span></div>
         <div className="m"><span style={{ background: "var(--accent)", color: "#fff" }}>{g.calls.length} audits</span><span>avg {g.calls.some((c) => !notScored(c)) ? Math.round(avg(g.calls.filter((c) => !notScored(c)).map((c) => c.total))) + "%" : "not scored"}</span>{g.calls.some((c) => c.durationSec) ? <span>{fmtDur(g.calls.reduce((x, c) => x + (c.durationSec || 0), 0))} min in total</span> : null}<span style={{ color: nm ? "var(--bad)" : "var(--good)" }}>{nm} mistake{nm === 1 ? "" : "s"}</span></div>
-        <div className="strip" aria-label="Score of each call, oldest first">{g.calls.map((c, i) => <i key={c.ts} style={{ background: colr(c.total) }} title={notScored(c) ? `Call ${i + 1}: not scored (BOD) on ${dayOf(c.ts)}` : `Call ${i + 1}: ${c.total}% on ${dayOf(c.ts)}`}>{notScored(c) ? "BOD" : c.total}</i>)}</div>
+        <div className="strip" aria-label="Score of each call, oldest first">{g.calls.map((c, i) => <i key={c.ts} style={{ background: notScored(c) ? "#8a93a6" : colr(c.total) }} title={notScored(c) ? `Call ${i + 1}: not scored (BOD) on ${dayOf(c.ts)}` : `Call ${i + 1}: ${c.total}% on ${dayOf(c.ts)}`}>{notScored(c) ? "BOD" : c.total}</i>)}</div>
         <small style={{ marginTop: 10, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}><span>{dayOf(g.calls[0].ts)} to {dayOf(L.ts)}</span><button className="cdx" disabled={busy} onClick={(e) => { e.stopPropagation(); askGroup(g); }} aria-label={`Delete all ${g.calls.length} audits`}>Delete all</button></small>
       </div>);
   };
@@ -149,7 +149,7 @@ export default function CallsPage() {
                     <span className="cpk-n">Call {i + 1}{i === og.calls.length - 1 ? " (latest)" : ""}{c.followup ? " · follow-up" : ""}</span>
                     <b>{dayOf(c.ts)}</b>
                     <span>{timeOf(c.ts)}{c.durationSec ? `, ${fmtDur(c.durationSec)} min` : ""}</span>
-                    <span className="cpk-r"><span className="score" style={{ background: colr(c.total) }}>{notScored(c) ? "Not scored" : c.total + "%"}</span><small>{c.rep}</small></span>
+                    <span className="cpk-r"><span className="score" style={{ background: notScored(c) ? "#8a93a6" : colr(c.total) }}>{notScored(c) ? "Not scored" : c.total + "%"}</span><small>{c.rep}</small></span>
                   </button>))}
               </div>
             </div>)}
