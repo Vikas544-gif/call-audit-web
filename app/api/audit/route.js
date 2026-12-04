@@ -88,10 +88,8 @@ async function askGeminiOnce(prompt, model, variant, budgetMs, key) {
 function backups(ck) {
   const b = [];
   // this centre's own free keys go first (a centre key never pays for another centre)
-  (ck || []).forEach((x) => {
-    if (x.p === "groq") b.push({ name: "Groq(centre)", base: "https://api.groq.com/openai/v1", key: x.k, model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" });
-    if (x.p === "openrouter") b.push({ name: "OpenRouter(centre)", base: "https://openrouter.ai/api/v1", key: x.k, model: process.env.OPENROUTER_MODEL || "openai/gpt-oss-120b:free" });
-  });
+  ordered(ck, "groq").slice(0, 4).forEach((k) => b.push({ name: "Groq(own/pool)", base: "https://api.groq.com/openai/v1", key: k, model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" }));
+  ordered(ck, "openrouter").slice(0, 4).forEach((k) => b.push({ name: "OpenRouter(own/pool)", base: "https://openrouter.ai/api/v1", key: k, model: process.env.OPENROUTER_MODEL || "openai/gpt-oss-120b:free" }));
   if (process.env.GROQ_API_KEY) b.push({ name: "Groq", base: process.env.GROQ_BASE || "https://api.groq.com/openai/v1", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" });
   if (process.env.OPENROUTER_API_KEY) b.push({ name: "OpenRouter", base: process.env.OPENROUTER_BASE || "https://openrouter.ai/api/v1", key: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "openai/gpt-oss-120b:free" });
   if (process.env.MISTRAL_API_KEY) b.push({ name: "Mistral", base: process.env.MISTRAL_BASE || "https://api.mistral.ai/v1", key: process.env.MISTRAL_API_KEY, model: process.env.MISTRAL_MODEL || "mistral-small-latest" });
@@ -259,18 +257,33 @@ const needSecondLook = (cands, result, transcript) => cands.length > 0 && (!!res
 
 // One AI answer (Gemini first, backups when Gemini is busy). Returns { text, finish }.
 async function centreKeys(center) {
-  if (!center) return [];
-  try { const [raw] = await pipeline([["GET", CKEYS_KEY]]); const o = parse(raw) || {}; const k = Object.keys(o).find((c) => c.trim().toLowerCase() === String(center).trim().toLowerCase()); return k ? o[k] || [] : []; } catch { return []; }
+  try {
+    const [raw] = await pipeline([["GET", CKEYS_KEY]]); const o = parse(raw) || {};
+    const k = center ? Object.keys(o).find((c) => c !== "*" && c.trim().toLowerCase() === String(center).trim().toLowerCase()) : null;
+    return { own: k ? o[k] || [] : [], pool: o["*"] || [] };
+  } catch { return { own: [], pool: [] }; }
+}
+// shared key pool: keys are used round-robin; a key that just hit its limit rests for 90 s
+const cool = new Map(); let rr = 0;
+const rest = (k) => { if (k) cool.set(k, Date.now() + 90000); };
+const usable = (k) => !(cool.get(k) > Date.now());
+function ordered(ck, prov) {
+  const own = ((ck && ck.own) || []).filter((x) => x.p === prov).map((x) => x.k);
+  const pool = ((ck && ck.pool) || []).filter((x) => x.p === prov).map((x) => x.k);
+  const n = pool.length, rot = n ? pool.map((_, i) => pool[(rr + i) % n]) : [];
+  if (n) rr = (rr + 1) % n;
+  const all = [...own, ...rot];
+  return [...all.filter(usable), ...all.filter((k) => !usable(k))];
 }
 async function aiText(prompt, step, ck) {
   const t0 = Date.now();
   try {
     // this centre's own Gemini key(s) first; when they are busy the shared key is used
     let gj, ge = null;
-    const gkeys = [...(ck || []).filter((x) => x.p === "gemini").map((x) => x.k), null];
+    const gkeys = [...ordered(ck, "gemini").slice(0, 6), null];
     for (const gk of gkeys) {
       try { gj = await askGeminiOnce(prompt, step.model, step.variant, gk ? 30000 : undefined, gk); ge = null; break; }
-      catch (e) { ge = e; if (!e.transient || Date.now() - t0 > 30000) break; }
+      catch (e) { ge = e; if (gk && e.transient) rest(gk); if (!e.transient || Date.now() - t0 > 30000) break; }
     }
     if (ge) throw ge;
     const cand = gj.candidates && gj.candidates[0];
@@ -284,7 +297,7 @@ async function aiText(prompt, step, ck) {
         try {
           const g2 = await askBackupOnce(p, prompt, left);
           return { text: String(g2.text || "").replace(/```json|```/g, ""), finish: g2.finish };
-        } catch (e2) { bErr = e2; }
+        } catch (e2) { bErr = e2; if (e2.transient) rest(p.key); }
       }
     }
     if (bErr) e1.message = e1.message + " | backup AI also busy: " + bErr.message;
@@ -407,7 +420,7 @@ export async function GET(req) {
         const t1 = Date.now();
         try {
           const lite = plan().filter((x) => /lite/.test(x.model))[0] || step;
-          const gj = await askGeminiOnce(buildReviewPrompt(cands, job.plist, result, job.transcript), lite.model, { thinkingBudget: 0 }, 14000, (ck.find((x) => x.p === "gemini") || {}).k);
+          const gj = await askGeminiOnce(buildReviewPrompt(cands, job.plist, result, job.transcript), lite.model, { thinkingBudget: 0 }, 14000, ordered(ck, "gemini")[0]);
           const cd = gj.candidates && gj.candidates[0];
           const rt = ((cd && cd.content && cd.content.parts) || []).map((p) => p.text || "").join("").replace(/```json|```/g, "");
           const m2 = rt.match(/\{[\s\S]*\}/);
