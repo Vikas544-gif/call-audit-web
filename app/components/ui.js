@@ -231,7 +231,7 @@ function ScriptBox({ r, text, loading }) {
 }
 
 // The call as two lanes over time, with the player built in: play, speed, a moving playhead, and a click on the lanes jumps there.
-function CallTimeline({ r, text, audio }) {
+function CallTimeline({ r, text, audio, title, sub }) {
   const seek = useContext(SeekCtx);
   const L = parseTranscript(text);
   const has = L.length >= 2;
@@ -263,7 +263,7 @@ function CallTimeline({ r, text, audio }) {
     </div>
   );
   return (
-    <div className="c tl"><H3>Call timeline</H3>
+    <div className="c tl"><H3>{title || "Call timeline"}</H3>{sub && <div className="muted" style={{ margin: "-6px 0 8px", fontSize: 12.5 }}>{sub}</div>}
       {audio && audio.state !== "none" && (
         <div className="tl-ctl">
           {audio.state === "loading" && <span className="muted">Loading the recording...</span>}
@@ -296,20 +296,37 @@ const L = ({ items }) => <ul style={{ margin: 0, paddingLeft: 20 }}>{(items || [
 const H3 = ({ children }) => <h3 style={{ marginTop: 0 }}>{children}</h3>;
 const resTag = { yes: "on1", partial: "warn1", no: "bad" };
 
-// one playable recording of a combined audit (signed link fetched when the detail opens)
-function ClipPlayer({ c, i }) {
+// one recording of a combined audit: its own player and its own timeline (signed link fetched when the detail opens)
+function ClipPlayer({ c, i, r, text }) {
   const [src, setSrc] = useState(""), [st, setSt] = useState("loading");
+  const ref = useRef(null);
+  const [pl, setPl] = useState({ cur: 0, dur: 0, playing: false, rate: 1 });
   useEffect(() => {
     let on = true;
     api("/api/audio-url?ts=" + encodeURIComponent(c.key)).then(async (res) => { const j = await res.json().catch(() => ({})); if (!on) return; if (res.ok && j.url) { setSrc(j.url); setSt("ok"); } else setSt("err"); }).catch(() => { if (on) setSt("err"); });
     return () => { on = false; };
   }, [c.key]);
+  const rr = { ...r, mistakes: [], aiMistakes: [], flags: [], durationSec: null, openingDelay: i === 0 ? r.openingDelay : 0 };
+  const seek = st === "ok" && src ? (x) => { const a = ref.current; if (a) { a.currentTime = x; const p = a.play(); if (p && p.catch) p.catch(() => {}); } } : null;
   return (
-    <div style={{ marginBottom: 10 }}>
-      <div style={{ fontSize: 13.5, marginBottom: 4 }}><b>Call {i + 1}</b> <span className="muted">{c.name}</span></div>
-      {st === "ok" ? <audio controls preload="none" src={src} style={{ width: "100%" }} /> : <span className="muted" style={{ fontSize: 12.5 }}>{st === "err" ? "Recording not available (it may have expired)." : "Loading the recording..."}</span>}
-    </div>);
+    <SeekCtx.Provider value={seek}>
+      {src && <audio ref={ref} src={src} preload="metadata" style={{ display: "none" }}
+        onTimeUpdate={(e) => setPl((p) => ({ ...p, cur: e.target.currentTime }))} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
+        onPlay={() => setPl((p) => ({ ...p, playing: true }))} onPause={() => setPl((p) => ({ ...p, playing: false }))} onEnded={() => setPl((p) => ({ ...p, playing: false }))} />}
+      <CallTimeline r={rr} text={text} title={`Call ${i + 1} timeline`} sub={c.name} audio={{
+        state: st, pl,
+        toggle: () => { const a = ref.current; if (!a) return; if (a.paused) { const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } else a.pause(); },
+        setRate: (v) => { const a = ref.current; if (a) a.playbackRate = v; setPl((p) => ({ ...p, rate: v })); },
+        note: "Saved recording",
+      }} />
+    </SeekCtx.Provider>);
 }
+
+// splits the combined script ("===== CALL 1 of 2 - name =====") into one text per call
+const splitCalls = (text) => {
+  const parts = String(text || "").split(/^===== CALL \d+ of \d+ - .*=====\s*$/m);
+  return parts.length > 1 ? parts.slice(1) : [];
+};
 
 function DraftPopup({ r, info, weak, onClose }) {
   const keys = Object.keys(r.sc || {}).filter((k) => !(r.sc[k] && r.sc[k].na));
@@ -413,9 +430,9 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
         onTimeUpdate={(e) => setPl((p) => ({ ...p, cur: e.target.currentTime }))} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
         onPlay={() => setPl((p) => ({ ...p, playing: true }))} onPause={() => setPl((p) => ({ ...p, playing: false }))} onEnded={() => setPl((p) => ({ ...p, playing: false }))} />}
       {clips && (
-        <div className="c"><H3>Call recordings ({clips.length})</H3>
+        <div><H3 >Call recordings ({clips.length})</H3>
           <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>One combined audit of {clips.length} calls of this customer - each recording plays separately:</p>
-          {clips.map((c, i) => <ClipPlayer key={c.key} c={c} i={i} />)}
+          {(() => { const segs = splitCalls(scriptText); return clips.map((c, i) => <ClipPlayer key={c.key} c={c} i={i} r={r} text={segs[i] || ""} />); })()}
         </div>)}
       {!clips && <CallTimeline r={r} text={scriptText} audio={audioSt === "none" ? null : {
         state: audioSt, pl,
