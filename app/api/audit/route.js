@@ -1,5 +1,5 @@
 import { roleOf, pipeline, parse, newId } from "../../../lib/db";
-import { relabel, verifyAll } from "../../../lib/transcript";
+import { relabel, verifyAll, quoteFound } from "../../../lib/transcript";
 
 export const dynamic = "force-dynamic";
 // Vercel's free plan stops any request after 60 seconds, so no single request may run longer.
@@ -163,6 +163,97 @@ async function prevCalls(customer, contactId) {
   } catch { return []; }
 }
 
+// ---- SECOND LOOK at the low scores (so a BOD never depends on the luck of one AI answer) ----
+// Parameters the first pass scored 0 or very low get one narrow question: did the agent have a fair chance?
+// A BOD from this check is accepted only when it quotes real words from the script (customer refusal / the cut ending).
+const REVIEW_PCT = 25;
+function reviewCandidates(result, plist) {
+  const out = [];
+  (plist || []).forEach((p) => {
+    const v = result && result.scores ? result.scores[p.label] : undefined;
+    if (v == null || /^(bod|n\/?a)$/i.test(String(v).trim())) return;
+    const n = Number(v);
+    if (!isFinite(n) || !p.max) return;
+    if ((n / p.max) * 100 <= REVIEW_PCT) out.push(p.label);
+  });
+  return out;
+}
+function buildReviewPrompt(cands, plist, result, transcript) {
+  const list = cands.map((l) => { const p = (plist || []).find((x) => x.label === l) || {}; return `- ${l}${p.q ? ": " + p.q : ""}`; }).join("\n");
+  const lastLines = String(transcript).trim().split("\n").slice(-3).join("\n");
+  return `You are double-checking the audit of an Indian stock market sales call. The first pass gave the parameters below a score of 0 or very low. For EACH one, decide only one thing: did the agent have a FAIR CHANCE to do it?
+Answer "BOD" (benefit of doubt) when ONE of these is true:
+1. The customer refused, declined or deferred the topic in his own words (for example "website pe nahi aa sakta", "possible nahi hai", "mujhe website jamega hi nahi", "baad me dekhte hain", "abhi busy hun"). This is BOD even when the agent then tried to persuade him and failed, because the agent could not walk him through it.
+2. The call was cut or ended before the agent got to the topic: the script stops in the middle of a word or sentence, or has no closing, and the agent never started the topic.
+3. The topic truly does not apply to this call.
+Answer "SCORE" when the agent had the chance and skipped it, or started the topic and did it badly. Never answer BOD to be generous or when unsure.
+A "BOD" answer MUST include "quote": the exact words copied from the script that prove it (the customer's refusal line, or the last line of the script when the call was cut), in the original language, never translated, one sentence at most, and "at": its [mm:ss] time. It also needs "reason": one short plain English sentence.
+The first pass said the call ${result && result.callIncomplete ? "WAS cut or incomplete" : "was complete"}${result && result.incompleteReason ? " (" + String(result.incompleteReason).slice(0, 150) + ")" : ""}.
+Last lines of the script:
+${lastLines}
+
+PARAMETERS TO CHECK:
+${list}
+
+Return ONLY valid JSON: {"reviews":[{"parameter":"exact parameter name","decision":"BOD"|"SCORE","reason":"","quote":"","at":"mm:ss"}]}
+
+SCRIPT:
+${String(transcript).slice(0, 150000)}`;
+}
+function applyReview(result, rv, cands, transcript) {
+  const out = { ...result, scores: { ...(result.scores || {}) }, naReasons: { ...(result.naReasons || {}) } };
+  const rows = rv && Array.isArray(rv.reviews) ? rv.reviews : [];
+  const changed = [];
+  cands.forEach((label) => {
+    const r = rows.find((x) => x && String(x.parameter || "").trim().toLowerCase() === label.trim().toLowerCase());
+    if (!r || !/^bod$/i.test(String(r.decision || "").trim())) return;
+    const why = String(r.reason || "").replace(/\s+/g, " ").trim();
+    const q = String(r.quote || "").trim();
+    if (!why || q.length < 6 || !quoteFound(transcript, q)) return; // no proof from the script: stays scored
+    out.scores[label] = "BOD";
+    out.naReasons[label] = why.slice(0, 200);
+    changed.push(label);
+  });
+  if (changed.length) {
+    out.mistakes = (Array.isArray(out.mistakes) ? out.mistakes : []).filter((m) => !(m && changed.includes(m.parameter)));
+    out.bodReviewed = changed;
+  }
+  return out;
+}
+
+// One AI answer (Gemini first, backups when Gemini is busy). Returns { text, finish }.
+async function aiText(prompt, step) {
+  const t0 = Date.now();
+  try {
+    const gj = await askGeminiOnce(prompt, step.model, step.variant);
+    const cand = gj.candidates && gj.candidates[0];
+    return { text: ((cand && cand.content && cand.content.parts) || []).map((p) => p.text || "").join("").replace(/```json|```/g, ""), finish: cand && cand.finishReason };
+  } catch (e1) {
+    let bErr = null;
+    if (e1.transient) {
+      for (const p of backups()) {
+        const left = 55000 - (Date.now() - t0);
+        if (left < 12000) break;
+        try {
+          const g2 = await askBackupOnce(p, prompt, left);
+          return { text: String(g2.text || "").replace(/```json|```/g, ""), finish: g2.finish };
+        } catch (e2) { bErr = e2; }
+      }
+    }
+    if (bErr) e1.message = e1.message + " | backup AI also busy: " + bErr.message;
+    throw e1;
+  }
+}
+
+async function finalizeJob(id, job, result) {
+  const script = relabel(job.transcript, result.agentSpeaker);
+  const verified = verifyAll(result, script);
+  const merged = job.followup ? { ...verified, followup: job.followup } : verified;
+  await finishJob(id, job, merged, script);
+  await pipeline([["HDEL", "aflight", id]]);
+  return Response.json({ status: "completed", result: merged, transcript: script });
+}
+
 export async function POST(req) {
   if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
   try {
@@ -193,7 +284,7 @@ IMPORTANT - THE AUDITOR REPORTS THAT THIS CALL WAS CUT OR DROPPED${dropNote ? ' 
 `;
     const lastLines = String(transcript).trim().split("\n").slice(-3).join("\n");
     const job = {
-      status: "running", tries: 0, lease: 0, made: Date.now(), followup,
+      status: "running", tries: 0, lease: 0, made: Date.now(), followup, plist: plist.map((p) => ({ label: p.label, max: p.max, q: p.q || "" })),
       // ~100k chars covers a full 1-hour call with timestamps; Gemini and the backups all take far more
       prompt: `${buildPrompt(plist, mlist)}\n${fu}${ch}${dr}\nEND-OF-CALL CHECK. These are the last lines of the script. Decide if the call ended normally or was cut off (see the rules above):\n${lastLines}\n\nCall type: ${callType}${Number(durationSec) > 0 ? `\nCall length: ${Math.floor(Number(durationSec) / 60)} min ${Math.round(Number(durationSec) % 60)} s` : ""}\n\nSCRIPT:\n${String(transcript).slice(0, cap)}`,
       transcript: String(transcript).slice(0, keepT),
@@ -249,41 +340,40 @@ export async function GET(req) {
     // skips rotate the model on busy/quota errors, so one exhausted model never blocks the rest
     const step = steps[(job.tries + (job.skips || 0)) % steps.length];
     try {
-      const t0 = Date.now();
-      let text, finish;
-      try {
-        const gj = await askGeminiOnce(job.prompt, step.model, step.variant);
-        const cand = gj.candidates && gj.candidates[0];
-        text = ((cand && cand.content && cand.content.parts) || []).map((p) => p.text || "").join("").replace(/```json|```/g, "");
-        finish = cand && cand.finishReason;
-      } catch (e1) {
-        // Gemini busy/overloaded and answered quickly? Walk the backup AI chain inside the same request (stays under the 60s limit).
-        let done = false, bErr = null;
-        if (e1.transient) {
-          for (const p of backups()) {
-            const left = 55000 - (Date.now() - t0);
-            if (left < 12000) break; // not enough time for one more bounded try
-            try {
-              const g2 = await askBackupOnce(p, job.prompt, left);
-              text = String(g2.text || "").replace(/```json|```/g, "");
-              finish = g2.finish;
-              done = true;
-              break;
-            } catch (e2) { bErr = e2; } // this backup failed too: try the next one
+      // stage 2: the second look at the low scores (never blocks the audit: after 2 failed looks the first answer is used)
+      if (job.stage === "review") {
+        let result = job.draft;
+        if ((job.rtries || 0) < 2 && (job.rskips || 0) < 3) {
+          try {
+            const { text } = await aiText(buildReviewPrompt(job.cands, job.plist, job.draft, job.transcript), step);
+            const m2 = text.match(/\{[\s\S]*\}/);
+            if (!m2) throw new Error("no review answer");
+            result = applyReview(job.draft, JSON.parse(m2[0]), job.cands, job.transcript);
+          } catch (er) {
+            if (er.transient) job.rskips = (job.rskips || 0) + 1; else job.rtries = (job.rtries || 0) + 1;
+            if ((job.rtries || 0) < 2 && (job.rskips || 0) < 3) {
+              await pipeline([["HDEL", "aflight", id]]);
+              job.lease = 0; job.cool = Date.now() + (er.transient ? 15000 : 2000);
+              await pipeline([["HSET", "ajobs", id, JSON.stringify(job)]]);
+              return Response.json({ status: "running", tries: job.tries, reviewing: true });
+            }
           }
         }
-        if (!done) { if (bErr) e1.message = e1.message + " | backup AI also busy: " + bErr.message; throw e1; }
+        return await finalizeJob(id, job, result);
       }
+      const { text, finish } = await aiText(job.prompt, step);
       const m = text.match(/\{[\s\S]*\}/);
       if (!m) throw new Error("The AI gave no answer, please try again");
       let result;
       try { result = JSON.parse(m[0]); } catch { throw new Error(finish === "MAX_TOKENS" ? "The AI answer was cut off (very long call). Please try again." : "The AI answer was not readable, please try again"); }
-      const script = relabel(job.transcript, result.agentSpeaker);
-      const verified = verifyAll(result, script);
-      const merged = job.followup ? { ...verified, followup: job.followup } : verified;
-      await finishJob(id, job, merged, script);
-      await pipeline([["HDEL", "aflight", id]]);
-      return Response.json({ status: "completed", result: merged, transcript: script });
+      const cands = reviewCandidates(result, job.plist);
+      if (cands.length) {
+        // keep the first answer safe and take the second look on the next poll
+        job.stage = "review"; job.draft = result; job.cands = cands; job.lease = 0; job.cool = 0;
+        await pipeline([["HDEL", "aflight", id], ["HSET", "ajobs", id, JSON.stringify(job)]]);
+        return Response.json({ status: "running", tries: job.tries, reviewing: true });
+      }
+      return await finalizeJob(id, job, result);
     } catch (e) {
       await pipeline([["HDEL", "aflight", id]]);
       job.lease = 0; // this try is over: let the next poll retry as soon as the cooldown allows
