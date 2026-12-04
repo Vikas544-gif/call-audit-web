@@ -26,7 +26,7 @@ export async function GET(req) {
 
 // admin deletes the saved recording of one call
 export async function DELETE(req) {
-  if (roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
+  if (await roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
   if (!configured()) return Response.json({ error: "Database not connected" }, { status: 501 });
   const ts = new URL(req.url).searchParams.get("ts");
   if (!ts) return Response.json({ error: "Missing ts" }, { status: 400 });
