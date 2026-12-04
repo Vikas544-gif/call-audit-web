@@ -77,7 +77,7 @@ export default function HistoryPage() {
                   <td className="l">{h.customer || "-"}<small className="muted" style={{ display: "block" }}>{h.contactId || ""}</small></td>
                   <td className="l">{h.type}</td>
                   <td className="l">{h.outcome}</td>
-                  <td><span className="score" style={{ background: colr(h.total) }}>{notScored(h) ? "Not scored" : h.total + "%"}</span></td>
+                  <td><span className="score" style={{ background: notScored(h) ? "#8a93a6" : colr(h.total) }}>{notScored(h) ? "Not scored" : h.total + "%"}</span></td>
                   <td><span className={"tag " + (notScored(h) ? "own" : h.total >= passMark ? "on1" : "bad")}>{notScored(h) ? "BOD" : h.total >= passMark ? "Pass" : "Fail"}</span></td>
                   <td style={{ color: nm ? "var(--bad)" : "var(--good)", fontWeight: 600 }}>{nm}</td>
                   <td style={{ color: wk ? "var(--warn)" : "var(--mute)", fontWeight: 600 }}>{wk}</td>
