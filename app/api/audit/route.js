@@ -1,4 +1,4 @@
-import { roleOf, pipeline, parse, newId } from "../../../lib/db";
+import { authOf, roleOf, pipeline, parse, newId, CKEYS_KEY } from "../../../lib/db";
 import { relabel, verifyAll, quoteFound } from "../../../lib/transcript";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +56,7 @@ ${ms}`;
 }
 
 // One bounded AI try. Never lets the request run past BUDGET, so Vercel always gets a JSON answer.
-async function askGeminiOnce(prompt, model, variant, budgetMs) {
+async function askGeminiOnce(prompt, model, variant, budgetMs, key) {
   const gc = { responseMimeType: "application/json", maxOutputTokens: 7000, temperature: 0.2 };
   if (variant) gc.thinkingConfig = variant;
   const ctrl = new AbortController();
@@ -64,7 +64,7 @@ async function askGeminiOnce(prompt, model, variant, budgetMs) {
   try {
     const gr = await fetch(`${GEM}/models/${model}:generateContent`, {
       method: "POST",
-      headers: { "x-goog-api-key": process.env.GEMINI_API_KEY, "content-type": "application/json" },
+      headers: { "x-goog-api-key": key || process.env.GEMINI_API_KEY, "content-type": "application/json" },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: gc }),
       signal: ctrl.signal,
     });
@@ -85,8 +85,13 @@ async function askGeminiOnce(prompt, model, variant, budgetMs) {
 
 // Backup AIs (free tiers, OpenAI-compatible). When Gemini is busy, each of these is tried in turn.
 // A provider joins the chain only when its key is set in Vercel env - no key, no calls.
-function backups() {
+function backups(ck) {
   const b = [];
+  // this centre's own free keys go first (a centre key never pays for another centre)
+  (ck || []).forEach((x) => {
+    if (x.p === "groq") b.push({ name: "Groq(centre)", base: "https://api.groq.com/openai/v1", key: x.k, model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" });
+    if (x.p === "openrouter") b.push({ name: "OpenRouter(centre)", base: "https://openrouter.ai/api/v1", key: x.k, model: process.env.OPENROUTER_MODEL || "openai/gpt-oss-120b:free" });
+  });
   if (process.env.GROQ_API_KEY) b.push({ name: "Groq", base: process.env.GROQ_BASE || "https://api.groq.com/openai/v1", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" });
   if (process.env.OPENROUTER_API_KEY) b.push({ name: "OpenRouter", base: process.env.OPENROUTER_BASE || "https://openrouter.ai/api/v1", key: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "openai/gpt-oss-120b:free" });
   if (process.env.MISTRAL_API_KEY) b.push({ name: "Mistral", base: process.env.MISTRAL_BASE || "https://api.mistral.ai/v1", key: process.env.MISTRAL_API_KEY, model: process.env.MISTRAL_MODEL || "mistral-small-latest" });
@@ -253,16 +258,27 @@ function looksCut(transcript) {
 const needSecondLook = (cands, result, transcript) => cands.length > 0 && (!!result.callIncomplete || looksCut(transcript) || REFUSAL_RE.test(transcript));
 
 // One AI answer (Gemini first, backups when Gemini is busy). Returns { text, finish }.
-async function aiText(prompt, step) {
+async function centreKeys(center) {
+  if (!center) return [];
+  try { const [raw] = await pipeline([["GET", CKEYS_KEY]]); const o = parse(raw) || {}; const k = Object.keys(o).find((c) => c.trim().toLowerCase() === String(center).trim().toLowerCase()); return k ? o[k] || [] : []; } catch { return []; }
+}
+async function aiText(prompt, step, ck) {
   const t0 = Date.now();
   try {
-    const gj = await askGeminiOnce(prompt, step.model, step.variant);
+    // this centre's own Gemini key(s) first; when they are busy the shared key is used
+    let gj, ge = null;
+    const gkeys = [...(ck || []).filter((x) => x.p === "gemini").map((x) => x.k), null];
+    for (const gk of gkeys) {
+      try { gj = await askGeminiOnce(prompt, step.model, step.variant, gk ? 30000 : undefined, gk); ge = null; break; }
+      catch (e) { ge = e; if (!e.transient || Date.now() - t0 > 30000) break; }
+    }
+    if (ge) throw ge;
     const cand = gj.candidates && gj.candidates[0];
     return { text: ((cand && cand.content && cand.content.parts) || []).map((p) => p.text || "").join("").replace(/```json|```/g, ""), finish: cand && cand.finishReason };
   } catch (e1) {
     let bErr = null;
     if (e1.transient) {
-      for (const p of backups()) {
+      for (const p of backups(ck)) {
         const left = 55000 - (Date.now() - t0);
         if (left < 12000) break;
         try {
@@ -287,7 +303,8 @@ async function finalizeJob(id, job, result) {
 }
 
 export async function POST(req) {
-  if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
+  const au = await authOf(req);
+  if (!au) return Response.json({ error: "locked" }, { status: 401 });
   try {
     const { transcript, callType, params, mand, customer, contactId, combined, dropped, dropNote, durationSec } = await req.json();
     if (!transcript || transcript.length < 40) throw new Error("The call script is empty");
@@ -316,7 +333,7 @@ IMPORTANT - THE AUDITOR REPORTS THAT THIS CALL WAS CUT OR DROPPED${dropNote ? ' 
 `;
     const lastLines = String(transcript).trim().split("\n").slice(-3).join("\n");
     const job = {
-      status: "running", tries: 0, lease: 0, made: Date.now(), followup, plist: plist.map((p) => ({ label: p.label, max: p.max, q: p.q || "" })),
+      status: "running", center: au.center || "", tries: 0, lease: 0, made: Date.now(), followup, plist: plist.map((p) => ({ label: p.label, max: p.max, q: p.q || "" })),
       // ~100k chars covers a full 1-hour call with timestamps; Gemini and the backups all take far more
       prompt: `${buildPrompt(plist, mlist)}\n${fu}${ch}${dr}\nEND-OF-CALL CHECK. These are the last lines of the script. Decide if the call ended normally or was cut off (see the rules above):\n${lastLines}\n\nCall type: ${callType}${Number(durationSec) > 0 ? `\nCall length: ${Math.floor(Number(durationSec) / 60)} min ${Math.round(Number(durationSec) % 60)} s` : ""}\n\nSCRIPT:\n${String(transcript).slice(0, cap)}`,
       transcript: String(transcript).slice(0, keepT),
@@ -330,12 +347,14 @@ IMPORTANT - THE AUDITOR REPORTS THAT THIS CALL WAS CUT OR DROPPED${dropNote ? ' 
 }
 
 export async function GET(req) {
-  if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
+  const au = await authOf(req);
+  if (!au) return Response.json({ error: "locked" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return Response.json({ error: "Missing job id" }, { status: 400 });
   try {
     const [raw] = await pipeline([["HGET", "ajobs", id]]);
     const job = parse(raw);
+    if (job && au.role === "center" && String(job.center || "").toLowerCase() !== String(au.center).toLowerCase()) return Response.json({ error: "not allowed" }, { status: 403 });
     if (!job) return Response.json({ error: "This audit job was not found (it may have expired). Please run it again." }, { status: 404 });
     // finished jobs stay until they expire (a day), so a lost network answer can simply be asked for again
     if (job.status === "done") {
@@ -368,12 +387,13 @@ export async function GET(req) {
       ["HSET", "aflight", id, String(Date.now() + LEASE)],
       ...(stale.length ? [["HDEL", "aflight", ...stale]] : []),
     ]);
+    const ck = await centreKeys(job.center);
     const steps = plan();
     // skips rotate the model on busy/quota errors, so one exhausted model never blocks the rest
     const step = steps[(job.tries + (job.skips || 0)) % steps.length];
     try {
       const t0 = Date.now();
-      const { text, finish } = await aiText(job.prompt, step);
+      const { text, finish } = await aiText(job.prompt, step, ck);
       const m = text.match(/\{[\s\S]*\}/);
       if (!m) throw new Error("The AI gave no answer, please try again");
       let result;
@@ -387,7 +407,7 @@ export async function GET(req) {
         const t1 = Date.now();
         try {
           const lite = plan().filter((x) => /lite/.test(x.model))[0] || step;
-          const gj = await askGeminiOnce(buildReviewPrompt(cands, job.plist, result, job.transcript), lite.model, { thinkingBudget: 0 }, 14000);
+          const gj = await askGeminiOnce(buildReviewPrompt(cands, job.plist, result, job.transcript), lite.model, { thinkingBudget: 0 }, 14000, (ck.find((x) => x.p === "gemini") || {}).k);
           const cd = gj.candidates && gj.candidates[0];
           const rt = ((cd && cd.content && cd.content.parts) || []).map((p) => p.text || "").join("").replace(/```json|```/g, "");
           const m2 = rt.match(/\{[\s\S]*\}/);
