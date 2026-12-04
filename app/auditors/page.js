@@ -1,4 +1,5 @@
 "use client";
+import { notScored } from "../../lib/defaults";
 import { useEffect, useState } from "react";
 import { useStore, avg, rd, wkLbl } from "../components/data";
 import { Gate, AdminNav, Stat, Spark, PassPill, Grade, Combo, Donut, Drill } from "../components/ui";
@@ -10,7 +11,7 @@ const dayOf = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit",
 export default function AuditorsPage() {
   const S = useStore("full");
   const F = useFilters(S);
-  const list = F.V.list;
+  const list = F.V.list.filter((h) => !notScored(h)), nsN = F.V.list.length - F.V.list.filter((h) => !notScored(h)).length;
   const passMark = S.mcfg.passPct == null ? 70 : S.mcfg.passPct;
   const weak = S.mcfg.weakPct;
 
