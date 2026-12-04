@@ -37,7 +37,7 @@ export default function HistoryPage() {
       const aoa = [head, ...list.map((h) => {
         const i = info(h);
         return [dayOf(h.ts), timeOf(h.ts), h.auditor || "-", h.rep, i.center, i.tl || "-", h.customer || "", h.contactId || "", h.type || "", h.outcome || "", h.total, h.total >= passMark ? "Pass" : "Fail", h.durationSec ? Math.round(h.durationSec / 6) / 10 : "",
-          ...params.map((p) => (h.sc[p.label] && h.sc[p.label].max ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : h.sc[p.label] && h.sc[p.label].na ? "N/A" : "")), (h.mistakes || []).length, weakParams(h, params, mcfg.weakPct).map((w) => w.label).join(", "), h.why || "", fb[h.ts] ? fb[h.ts].status : "Not sent"];
+          ...params.map((p) => (h.sc[p.label] && h.sc[p.label].max ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : h.sc[p.label] && h.sc[p.label].na ? "BOD" : "")), (h.mistakes || []).length, weakParams(h, params, mcfg.weakPct).map((w) => w.label).join(", "), h.why || "", fb[h.ts] ? fb[h.ts].status : "Not sent"];
       })];
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.aoa_to_sheet(aoa);
