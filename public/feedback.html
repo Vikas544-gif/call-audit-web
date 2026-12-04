@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call audit feedback</title>
+<style>
+body{margin:0;background:#f5f6f8;color:#14181f;font:15px/1.5 Arial,Helvetica,sans-serif}
+.w{max-width:620px;margin:0 auto;padding:18px}
+.c{background:#fff;border:1px solid #e3e6ec;border-radius:12px;padding:16px;margin-bottom:12px}
+h1{font-size:20px;margin:4px 0 12px}label{display:block;font-weight:700;margin:14px 0 4px;font-size:13px}
+input[type=text],input[type=date],textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid #cfd4dc;border-radius:8px;font:inherit}
+.opt{display:flex;gap:8px;flex-wrap:wrap}.opt label{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;margin:0;border:1px solid #cfd4dc;border-radius:8px;padding:8px 14px;cursor:pointer}
+button{background:#0b7a5b;color:#fff;border:0;border-radius:8px;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer;margin-top:16px}
+.err{color:#c0392b}.ok{color:#0b7a5b;font-weight:700}.muted{color:#667085;font-size:13px}
+</style></head><body><div class="w">
+<h1 id="title">Call audit feedback</h1>
+<div id="info" class="c">Loading...</div>
+<div id="fa" class="c" style="display:none">
+<label>1. Did the trainer give you proper training?</label>
+<div class="opt" id="a_tr"><label><input type="radio" name="tr" value="yes"> Yes</label><label><input type="radio" name="tr" value="partly"> Partly</label><label><input type="radio" name="tr" value="no"> No</label></div>
+<label>2. Any issue with your TL? (write here, leave empty if none)</label><textarea id="a_tl" rows="3"></textarea>
+<label>3. Anything else you want to say</label><textarea id="a_text" rows="3"></textarea>
+<button id="goa">Submit feedback</button><div id="msga"></div>
+</div>
+<div id="ft" class="c" style="display:none">
+<label>1. Was the training given to this agent?</label>
+<div class="opt"><label><input type="radio" name="dn" value="yes"> Yes</label><label><input type="radio" name="dn" value="partly"> Partly</label><label><input type="radio" name="dn" value="no"> No</label></div>
+<label>2. Date of training</label><input id="t_date" type="date">
+<label>3. Remarks</label><textarea id="t_rem" rows="3"></textarea>
+<label>Your name (trainer)</label><input id="t_name" type="text">
+<button id="got">Confirm</button><div id="msgt"></div>
+</div>
+</div>
+<script>
+const q = new URLSearchParams(location.search), id = q.get("id"), as = q.get("as");
+const $ = (i) => document.getElementById(i);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const val = (n) => { const e = document.querySelector('input[name="' + n + '"]:checked'); return e ? e.value : ""; };
+(async () => {
+  try {
+    const r = await fetch("/api/feedback?id=" + encodeURIComponent(id || ""));
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Error");
+    const f = j.fb;
+    $("info").innerHTML = "<b>" + esc(f.rep) + "</b>" + (f.date ? " &middot; " + esc(f.date) : "") + (f.score != null ? " &middot; audit score <b>" + esc(f.score) + "%</b>" : "") +
+      (f.customer ? "<p style='margin:6px 0'>Customer: <b>" + esc(f.customer) + "</b></p>" : "");
+    if (as === "agent") { $("title").textContent = "Your feedback"; $("fa").style.display = "block"; if (f.agentDone) $("info").innerHTML += '<p class="ok">You already sent feedback. You can send it again to update it.</p>'; }
+    else if (as === "trainer") { $("title").textContent = "Training confirmation"; $("ft").style.display = "block"; if (f.trainerDone) $("info").innerHTML += '<p class="ok">Already confirmed. You can send it again to update it.</p>'; }
+    else $("info").innerHTML += '<p class="err">This link is not valid.</p>';
+  } catch (e) { $("info").innerHTML = '<span class="err">' + esc(e.message) + "</span>"; }
+})();
+async function send(body, box, msg) {
+  $(msg).textContent = "";
+  try {
+    const r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.assign({ id, as }, body)) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Error");
+    $(box).innerHTML = '<p class="ok">Thank you. Your response has been recorded.</p>';
+  } catch (e) { $(msg).innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
+}
+$("goa").onclick = () => send({ trainerOk: val("tr"), tlIssue: $("a_tl").value, text: $("a_text").value }, "fa", "msga");
+$("got").onclick = () => send({ done: val("dn"), date: $("t_date").value, remarks: $("t_rem").value, name: $("t_name").value }, "ft", "msgt");
+</script></body></html>
