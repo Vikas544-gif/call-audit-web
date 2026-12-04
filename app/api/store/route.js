@@ -200,7 +200,8 @@ export async function POST(req) {
       const PROV = ["gemini", "groq", "openrouter"];
       if (b.action === "auth-info") {
         return Response.json({ ownerSet: Boolean(a.owner), envOwner: Boolean(process.env.DASH_PASSWORD), users: a.users.map((u) => ({ id: u.id, center: u.center })),
-          keys: Object.fromEntries(Object.entries(ck).map(([c, l]) => [c, (l || []).map((x) => ({ p: x.p, tail: String(x.k).slice(-4) }))])) });
+          pool: (ck["*"] || []).map((x) => ({ p: x.p, tail: String(x.k).slice(-4) })),
+          keys: Object.fromEntries(Object.entries(ck).filter(([c]) => c !== "*").map(([c, l]) => [c, (l || []).map((x) => ({ p: x.p, tail: String(x.k).slice(-4) }))])) });
       }
       if (b.action === "auth-owner") {
         if (String(b.password || "").length < 8) return Response.json({ error: "Owner password must be at least 8 characters" }, { status: 400 });
@@ -224,6 +225,19 @@ export async function POST(req) {
         const center = String(b.center || "").trim(), k = String(b.key || "").trim(), slot = b.slot === 1 ? 1 : 0;
         if (!center || !PROV.includes(b.provider) || k.length < 15 || /\s/.test(k)) return Response.json({ error: "Check the centre, provider and key" }, { status: 400 });
         const l = ck[center] || []; l[slot] = { p: b.provider, k }; ck[center] = l.filter(Boolean);
+        await pipeline([["SET", CKEYS_KEY, JSON.stringify(ck)]]); return Response.json({ ok: true });
+      }
+      if (b.action === "auth-pool") {
+        const k = String(b.key || "").trim();
+        if (!PROV.includes(b.provider) || k.length < 15 || /\s/.test(k)) return Response.json({ error: "Check the provider and key" }, { status: 400 });
+        const l = ck["*"] || [];
+        if (l.length >= 20) return Response.json({ error: "Pool is full (20 keys)" }, { status: 400 });
+        if (l.some((x) => x.k === k)) return Response.json({ error: "This key is already in the pool" }, { status: 400 });
+        l.push({ p: b.provider, k }); ck["*"] = l;
+        await pipeline([["SET", CKEYS_KEY, JSON.stringify(ck)]]); return Response.json({ ok: true });
+      }
+      if (b.action === "auth-delpool") {
+        const l = ck["*"] || []; l.splice(Number(b.index), 1); ck["*"] = l;
         await pipeline([["SET", CKEYS_KEY, JSON.stringify(ck)]]); return Response.json({ ok: true });
       }
       if (b.action === "auth-delkey") {
