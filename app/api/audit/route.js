@@ -16,7 +16,7 @@ const MAX_FLIGHT = Number(process.env.AUDIT_MAX_FLIGHT) || 3;
 const DAY = 24 * 3600 * 1000;
 
 function buildPrompt(params, mand) {
-  const shape = "{" + params.map((p) => `"${p.label}":0-${p.max}|"NA"`).join(",") + "}";
+  const shape = "{" + params.map((p) => `"${p.label}":0-${p.max}|"BOD"`).join(",") + "}";
   const list = params.map((p) => `- ${p.label} (max ${p.max})${p.q ? ": " + p.q : ""}`).join("\n");
   const ms = mand.length ? `\nMANDATORY STATEMENTS (result "yes", "partial" or "no"; "evidence" = the exact words from the script that prove it, or "" if none):\n${mand.map((m, i) => `${i + 1}. ${m}`).join("\n")}\nFor time-based statements (for example "within 3 minutes of call start") use the [mm:ss] times in the script.\n` : "";
   return `You are a senior quality auditor for Indian stock market / PMS / advisory / demat sales teams. You audit a sales call from its script.
@@ -30,21 +30,21 @@ HOW TO SCORE each parameter (0 to its max points, whole or half points):
 - 0: not done at all. Do not give marks for things that are not in the script.
 Be strict and consistent. Use the description after the colon as what to look for.
 
-NOT APPLICABLE ("NA"): give "NA" instead of a number ONLY when the agent had NO fair chance to do that parameter, and explain it in "naReasons" (one short plain sentence per NA parameter). Valid cases: (1) the call was cut or dropped before the topic came up; (2) the customer was unavailable, busy or asked to talk later; (3) the customer himself deferred or declined the topic, for example said "I am already on the website", "I will check later" or "baad me dekhte hain", so the agent could not walk through it; (4) the topic truly does not apply to this call. If the agent had the chance and skipped it, or did it badly, score it normally (0 if not done). Never use "NA" to be generous or when unsure. If the whole call was cut or incomplete, set "callIncomplete" to true and give "incompleteReason".
+BOD = BENEFIT OF DOUBT: give "BOD" instead of a number ONLY when the agent had NO fair chance to do that parameter, and explain it in "naReasons" (one short plain sentence per BOD parameter). A BOD parameter is left out of the score. Valid cases: (1) the call was cut or dropped before the topic came up; (2) the customer was unavailable, busy or asked to talk later; (3) the customer himself deferred or declined the topic, for example said "I am already on the website", "I will check later" or "baad me dekhte hain", so the agent could not walk through it; (4) the topic truly does not apply to this call. If the agent had the chance and skipped it, or did it badly, score it normally (0 if not done). Never use "BOD" to be generous or when unsure. If the whole call was cut or incomplete, set "callIncomplete" to true and give "incompleteReason".
 
 EVIDENCE RULES: every item in "mistakes", "aiMistakes" and "flags" must have a "quote" that really exists in the script, and "at" = the [mm:ss] time of that line. Never invent a quote or a fact. If nothing is wrong, return an empty list. Put the most important items first. Keep every sentence short.
 
 Return ONLY valid JSON (no markdown) in exactly this shape:
 {"agentSpeaker":"A"|"B"|"unknown","outcome":"Likely Sale"|"Warm Lead"|"Lost","summary":"2 short lines","why":"the main reason the sale did or did not happen",
 "strategy":"No Strategy"|"5 in 5"|"Combo"|"MPO","callStatus":"Follow-up"|"Interested"|"Not Interested"|"Not Connected",
-"scores":${shape},"naReasons":{"PARAMETER NAME":"why the agent had no fair chance (only for NA parameters, otherwise leave {})"},"callIncomplete":false,"incompleteReason":"",
+"scores":${shape},"naReasons":{"PARAMETER NAME":"why the agent had no fair chance (only for BOD parameters, otherwise leave {})"},"callIncomplete":false,"incompleteReason":"",
 "mistakes":[{"parameter":"exact parameter name from the list","mistake":"","at":"mm:ss","quote":"","fix":"what to say instead"}],
 "aiMistakes":[{"category":"short label","severity":"High"|"Medium"|"Low","mistake":"","at":"mm:ss","quote":"","why":"why it hurts the sale or the customer","fix":""}],
 "mandatory":[{"statement":"exact statement text","result":"yes"|"partial"|"no","evidence":""}],
 "flags":[{"issue":"compliance problem","severity":"High"|"Medium"|"Low","at":"mm:ss","quote":"","fix":""}],
 "strengths":[""],"objections":[{"objection":"","handled":true,"better":""}],"missed":[""],"tips":[""]}
 Limits: at most 8 mistakes, 8 aiMistakes, 5 flags, 4 strengths, 5 objections, 4 missed, 5 tips.
-Every parameter that scores below 60% of its max (not the NA ones) must have at least one entry in "mistakes" with that parameter's name.
+Every parameter that scores below 60% of its max (not the BOD ones) must have at least one entry in "mistakes" with that parameter's name.
 "aiMistakes" are mistakes you notice anywhere in the call that are NOT limited to the parameters: wrong or misleading information, guaranteed or assured returns, rudeness or poor tone, interrupting the customer, long silence or dead air, not answering a question, pressure selling, false urgency, not confirming details, a weak closing, unprofessional language, wrong product facts. "strategy" = the main strategy pitched ("No Strategy" if none). "callStatus" = how the call ended: "Interested" (agreed or clear interest), "Follow-up" (callback or follow-up fixed, or wants time), "Not Interested", "Not Connected" (no real conversation).
 Check compliance carefully: guaranteed or assured returns, fixed profit claims, tips from operators, hiding risk, pressure selling, misleading past performance, asking for OTP or passwords.
 PARAMETERS:
@@ -164,7 +164,7 @@ async function prevCalls(customer, contactId) {
 export async function POST(req) {
   if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
   try {
-    const { transcript, callType, params, mand, customer, contactId, combined } = await req.json();
+    const { transcript, callType, params, mand, customer, contactId, combined, dropped, dropNote } = await req.json();
     if (!transcript || transcript.length < 40) throw new Error("The call script is empty");
     const plist = Array.isArray(params) && params.length ? params : [{ label: "OVERALL", max: 10 }];
     const mlist = Array.isArray(mand) ? mand.filter(Boolean).slice(0, 30) : [];
@@ -184,10 +184,15 @@ The agent and the customer already know each other. Score every opening/greeting
     const ch = !isComb ? "" : `
 IMPORTANT - THIS SCRIPT CONTAINS ${combined.count} SEPARATE CALLS BETWEEN THE SAME AGENT AND THE SAME CUSTOMER, IN TIME ORDER (CALL 1 is the first contact). Judge them as ONE continuous relationship and give ONE overall assessment across all the calls together. Calls after CALL 1 are follow-ups: the agent and the customer already know each other, so never expect a fresh greeting or self/company introduction on a later call, and never list a missing fresh opening on a later call as a mistake. Whenever you mention a mistake, quote, strength or tip, say which call it belongs to (CALL 1, CALL 2, ...).
 `;
+    const dr = !dropped ? "" : isComb ? `
+IMPORTANT - THE AUDITOR REPORTS THAT THE FIRST CALL WAS CUT OR DROPPED${dropNote ? ' (auditor note: "' + String(dropNote).replace(/\s+/g, " ").slice(0, 200) + '")' : ""} AND THE LATER CALL(S) IN THIS SCRIPT ARE THE AGENT'S CONTINUATION. Judge the calls together as one conversation: a topic the agent covered in the continuation counts as covered. Give "BOD" (with a reason in "naReasons") only to a parameter that nobody had a fair chance to cover even across all the calls.
+` : `
+IMPORTANT - THE AUDITOR REPORTS THAT THIS CALL WAS CUT OR DROPPED${dropNote ? ' (auditor note: "' + String(dropNote).replace(/\s+/g, " ").slice(0, 200) + '")' : ""}. Score what the agent actually covered. Give "BOD" (with a reason in "naReasons") to every parameter the agent had no chance to cover because the call ended, and set "callIncomplete" to true. A parameter the agent could have covered earlier in the call but skipped is still scored normally.
+`;
     const job = {
       status: "running", tries: 0, lease: 0, made: Date.now(), followup,
       // ~100k chars covers a full 1-hour call with timestamps; Gemini and the backups all take far more
-      prompt: `${buildPrompt(plist, mlist)}\n${fu}${ch}\nCall type: ${callType}\n\nSCRIPT:\n${String(transcript).slice(0, cap)}`,
+      prompt: `${buildPrompt(plist, mlist)}\n${fu}${ch}${dr}\nCall type: ${callType}\n\nSCRIPT:\n${String(transcript).slice(0, cap)}`,
       transcript: String(transcript).slice(0, keepT),
     };
     await pipeline([["HSET", "ajobs", id, JSON.stringify(job)], ["ZADD", "ajobs_exp", String(Date.now() + DAY), id]]);
