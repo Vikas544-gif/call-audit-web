@@ -115,7 +115,7 @@ export async function POST(req) {
           if (!e) continue;
           if (days > 0) {
             const exp = Date.now() + days * DAY;
-            const key = clips[k] && clips[k].key ? String(clips[k].key) : String(a.ts) + "-" + (k + 1);
+            const key = Array.isArray(b.audioKeys) && b.audioKeys[k] ? String(b.audioKeys[k]) : clips[k] && clips[k].key ? String(clips[k].key) : String(a.ts) + "-" + (k + 1);
             cmds.push(["HSET", "audio", key, JSON.stringify({ url: e.url, t: Date.now(), exp })], ["ZADD", "audio_exp", String(exp), key]);
           } else { try { await del(e.url); } catch {} }
           cmds.push(["HDEL", "tx", String(b.audioIds[k])], ["ZREM", "tx_exp", String(b.audioIds[k])]);
@@ -125,7 +125,7 @@ export async function POST(req) {
       if (typeof b.transcript === "string" && b.transcript) cmds.push(["HSET", "scripts", String(a.ts), b.transcript.slice(0, 450000)]);
       const [cur] = await pipeline([["HGET", "last", key]]);
       const c = parse(cur);
-      if (!c || c.ts < a.ts) cmds.push(["HSET", "last", key, JSON.stringify({ ts: a.ts, total: a.total, sc: a.sc, date: a.date })]);
+      if (!c || c.ts <= a.ts) cmds.push(["HSET", "last", key, JSON.stringify({ ts: a.ts, total: a.total, sc: a.sc, date: a.date })]);
       await pipeline(cmds);
       if (Math.random() < 0.25) { try { await purgeExpired(pipeline, del); } catch {} } // now and then, remove recordings whose time is over
       bust();

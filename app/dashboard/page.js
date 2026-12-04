@@ -24,7 +24,7 @@ export default function DashboardPage() {
   const weakOf = (h) => weakParams(h, params, weak);
   const rows = uniq(list.map((h) => h.rep)).map((a) => {
     const au = list.filter((h) => h.rep === a).sort((x, y) => y.ts - x.ts), i = info(au[0]);
-    return { a, center: i.center, tl: i.tl, active: i.active, n: au.length, tot: Math.round(avg(au.map((h) => h.total))), delta: au[1] ? au[0].total - au[1].total : null, cells: params.map((p) => avg(au.filter((h) => h.sc[p.label]).map((h) => h.sc[p.label].s / h.sc[p.label].max))) };
+    return { a, center: i.center, tl: i.tl, active: i.active, n: au.length, tot: Math.round(avg(au.map((h) => h.total))), delta: au[1] ? au[0].total - au[1].total : null, cells: params.map((p) => avg(au.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => h.sc[p.label].s / h.sc[p.label].max))) };
   }).sort((x, y) => (x.center + x.tl + x.a).localeCompare(y.center + y.tl + y.a));
   const colAvg = params.map((_, i) => avg(rows.map((r) => r.cells[i]).filter((x) => x != null)));
   const avgAll = list.length ? rd(avg(list.map((h) => h.total))) : 0;
@@ -33,7 +33,7 @@ export default function DashboardPage() {
   const ti = (l) => { const i = TENURES.indexOf(l); return i < 0 ? 99 : i; };
   const wkData = by((h) => wkLbl(h.ts), (a, b) => a.t - b.t), tlData = by((h) => info(h).tl), tnData = by((h) => info(h).tenure, (a, b) => ti(a.label) - ti(b.label));
   const stData = by((h) => h.cstatus), ctData = by((h) => h.type), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
-  const pw = params.map((p) => { const a = list.filter((h) => h.sc[p.label]).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? Math.round(avg(a)) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
+  const pw = params.map((p) => { const a = list.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? Math.round(avg(a)) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
   const ownCount = { Trainer: 0, TL: 0 }; let needF = 0;
   list.forEach((h) => { const w = weakOf(h); if (w.length) needF++; w.forEach((x) => { ownCount[x.owner]++; }); });
   const mAvg = avg(list.map(mandScore).filter((x) => x != null));
@@ -132,7 +132,7 @@ export default function DashboardPage() {
           <div className="row">
             <h3 style={{ margin: 0, flex: 1 }}>Agent-wise report <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>(all scores in %)</span></h3>
             <button className="g" disabled={!rows.length} onClick={() => dl("agent-report.csv", [["Center", "TL Name", "Agent Name", "Status", "Audit Count", ...params.map((p) => p.label + " %"), "Total %"], ...rows.map((r) => [r.center, r.tl, r.a, r.active ? "Active" : "Inactive", r.n, ...r.cells.map((c) => (c == null ? "" : Math.round(c * 100))), r.tot])])}>Report Download (Excel)</button>
-            <button className="g" disabled={!list.length} onClick={() => dl("audit-wise-report.csv", [["Date", "Auditor", "Center", "TL Name", "Agent Name", "Customer", "Contact ID", "File", "Call length (min)", "Call Type", "Outcome", "Total %", ...params.map((p) => p.label + " %"), "Why"], ...list.map((h) => { const i = info(h); return [h.date, h.auditor || "-", i.center, i.tl, h.rep, h.customer, h.contactId, h.file, h.durationSec ? Math.round(h.durationSec / 6) / 10 : "", h.type, h.outcome, h.total, ...params.map((p) => (h.sc[p.label] ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : "")), h.why]; })])}>Audit-wise Download</button>
+            <button className="g" disabled={!list.length} onClick={() => dl("audit-wise-report.csv", [["Date", "Auditor", "Center", "TL Name", "Agent Name", "Customer", "Contact ID", "File", "Call length (min)", "Call Type", "Outcome", "Total %", ...params.map((p) => p.label + " %"), "Why"], ...list.map((h) => { const i = info(h); return [h.date, h.auditor || "-", i.center, i.tl, h.rep, h.customer, h.contactId, h.file, h.durationSec ? Math.round(h.durationSec / 6) / 10 : "", h.type, h.outcome, h.total, ...params.map((p) => (h.sc[p.label] && h.sc[p.label].max ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : h.sc[p.label] && h.sc[p.label].na ? "BOD" : "")), h.why]; })])}>Audit-wise Download</button>
             <button className="g" onClick={() => window.print()}>Print / PDF</button>
           </div>
           {!rows.length ? <div className="empty">No audits match these filters. Run an audit on the Audit page or clear the filters.</div> : (

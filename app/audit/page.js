@@ -19,7 +19,7 @@ export default function AuditPage() {
   const S = useStore("audit");
   const [agent, setAgent] = useState(""), [customer, setCustomer] = useState(""), [contactId, setContactId] = useState("");
   const [auditor, setAuditor] = useState("");
-  const [callType, setCallType] = useState(CTYPES[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto");
+  const [callType, setCallType] = useState(CTYPES[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto"), [dropped, setDropped] = useState(false), [dropNote, setDropNote] = useState("");
   const [files, setFiles] = useState([]), [fileKey, setFileKey] = useState(0), [jobs, setJobs] = useState([]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [combine, setCombine] = useState(true);
   const [mine, setMine] = useState([]), [cur, setCur] = useState(null), [drag, setDrag] = useState(false);
@@ -78,7 +78,7 @@ export default function AuditPage() {
 
   // ask the AI once, until the scoring job is done
   const scoreText = async (text, meta, params, mcfg, extra) => {
-    const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript: text, callType: meta.callType, params, mand: mandList(mcfg.mand), customer: meta.customer, contactId: meta.contactId, ...extra }) });
+    const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript: text, callType: meta.callType, params, mand: mandList(mcfg.mand), customer: meta.customer, contactId: meta.contactId, dropped: !!meta.dropped, dropNote: meta.dropNote || "", ...extra }) });
     const started = await safeJson(res);
     if (!res.ok) throw new Error(started.error || "Audit failed");
     // scoring runs as a small job so long calls never hit the server time limit - we ask until it is done
@@ -142,7 +142,7 @@ export default function AuditPage() {
       setJob(scoreRow.id, { msg: `Scoring all ${n} calls together... ${el()}` });
       const j = await scoreText(text, meta0, params, mcfg, { combined: { count: n, files: names } });
       const dsum = list.reduce((x, f) => x + (dur[fkey(f)] > 0 ? Math.round(dur[fkey(f)]) : 0), 0);
-      const meta = { ...meta0, durationSec: dsum || null };
+      const meta = { ...meta0, durationSec: dsum || null, continued: !!meta0.dropped };
       const r = composeAudit({ res: j.result, ag: agt, file: `${n} calls combined`, meta, params, mcfg, transcript: j.transcript, ts: nextTs(), date: new Date().toLocaleString("en-GB") });
       const audioIds = [];
       r.clips = [];
@@ -175,8 +175,8 @@ export default function AuditPage() {
     if (aud !== auditor.trim()) setAuditor(aud);
     try { localStorage.setItem("caaud", aud); } catch {}
     if (!files.length) return;
-    const meta = { customer, contactId, callType, strategy, cstatus, auditor: aud }, list = [...files];
-    const doComb = combine && list.length > 1;
+    const meta = { customer, contactId, callType, strategy, cstatus, auditor: aud, dropped, dropNote: dropped ? dropNote.trim() : "" }, list = [...files];
+    const doComb = (combine || dropped) && list.length > 1;
     const rowOf = (f, i) => ({ id: `${i}-${Date.now()}`, name: (doComb ? `Call ${i + 1}: ` : "") + f.name + (dur[fkey(f)] > 0 ? ` (${fmtDur(dur[fkey(f)])} min)` : ""), msg: "Waiting..." });
     const init = list.map(rowOf);
     if (doComb) init.push({ id: "comb-" + Date.now(), name: `Combined audit (one score for all ${list.length} calls)`, msg: "Waiting for the calls..." });
@@ -188,7 +188,7 @@ export default function AuditPage() {
       const worker = async () => { while (idx < list.length) { const i = idx++; await processOne(list[i], init[i].id, meta, ag, S.params, S.mcfg); } };
       await Promise.all(Array.from({ length: Math.min(POOL, list.length) }, worker));
     }
-    setBusy(false); setFiles([]); setFileKey((k) => k + 1); setCustomer(""); setContactId("");
+    setBusy(false); setFiles([]); setFileKey((k) => k + 1); setCustomer(""); setContactId(""); setDropped(false); setDropNote("");
   };
 
   if (!S.ready) return <Skl />;
@@ -220,6 +220,11 @@ export default function AuditPage() {
             <label>Call type<select value={callType} onChange={(e) => setCallType(e.target.value)}>{CTYPES.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label>Strategy<select value={strategy} onChange={(e) => setStrategy(e.target.value)}><option value="Auto">Auto (AI decides)</option>{STRATS.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label>Call status<select value={cstatus} onChange={(e) => setCstatus(e.target.value)}><option value="Auto">Auto (AI decides)</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
+            <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 8 }}>
+              <label style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 600 }}><input type="checkbox" checked={dropped} onChange={(e) => setDropped(e.target.checked)} style={{ width: 17, height: 17, flex: "none", margin: 0 }} /> Call dropped / cut <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>(the agent had no chance to cover everything; those topics get BOD = benefit of doubt and are left out of the score)</span></label>
+              {dropped && <input type="text" value={dropNote} onChange={(e) => setDropNote(e.target.value)} placeholder="Short note (optional), e.g. customer line got cut after 2 minutes" />}
+              {dropped && <div style={{ fontSize: 13, color: "var(--good)", fontWeight: 600 }}>{files.length > 1 ? `Continuation added: these ${files.length} recordings are audited together as one conversation, so topics covered in the next call are scored.` : "Optional: also add the agent's continuation call (the next call to this customer) in the box below. Both are audited together and the missed topics can be scored from it."}</div>}
+            </div>
           </div>
           <label className={"drop" + (drag ? " on" : "")} onDragOver={(e) => { e.preventDefault(); if (!busy) setDrag(true); }} onDragLeave={() => setDrag(false)}
             onDrop={(e) => { e.preventDefault(); setDrag(false); if (busy) return; const fl = [...e.dataTransfer.files].filter((f) => /^(audio|video)\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg|oga|opus|amr|wma|flac|mpeg|mpg|mpga|mp2|mp4|m4v|webm|3gp|3gpp|3g2|mov|mka|aiff?|caf|wv)$/i.test(f.name)); if (fl.length) setFiles(fl); }}>
