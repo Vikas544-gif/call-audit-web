@@ -548,7 +548,7 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
   const [sel, setSel] = useState(null);
   if (!pop) return null;
   const items = [...(pop.items || [])].sort((a, b) => b.ts - a.ts);
-  if (sel) return <Modal onClose={onClose}><div className="row" style={{ marginBottom: 6 }}><button className="g" onClick={() => setSel(null)}>← Back to {pop.title}</button></div><Detail key={sel.ts} r={sel} info={info(sel)} params={params} weakPct={weakPct} taskMap={taskMap} /></Modal>;
+  if (sel) return <Modal onClose={onClose}><div className="row" style={{ marginBottom: 6 }}><button className="g" onClick={() => setSel(null)}>← Back to {pop.title}</button></div><Detail key={sel.ts} r={sel} info={info(sel)} params={params} weakPct={weakPct} taskMap={taskMap} mailBtns /></Modal>;
   return (
     <Modal onClose={onClose}>
       <div className="dr-h"><h2>{pop.title}</h2>{pop.sub ? <p>{pop.sub}</p> : null}</div>
