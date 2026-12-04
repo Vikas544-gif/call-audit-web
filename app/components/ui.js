@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { colr, rd, api, fmtDur } from "./data";
 import { parseTranscript, lineHasQuote } from "../../lib/transcript";
@@ -335,7 +336,7 @@ function DraftPopup({ r, info, weak, onClose }) {
     await openDraftMail(r, to, keys.filter((k) => sel.includes(k)).map((k) => { const v = r.sc[k]; return k + (v && v.max ? " (" + Math.round((v.s / v.max) * 100) + "%)" : ""); }), note);
     setBusy(false); onClose();
   };
-  return <div className="mod noprint" style={{ zIndex: 60 }} onClick={onClose}><div className="mbox" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
+  return createPortal(<div className="mod noprint" style={{ zIndex: 60 }} onClick={onClose}><div className="mbox" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
     <div className="xb"><button className="g" onClick={onClose}>Close ✕</button></div>
     <h2 style={{ margin: "0 0 4px" }}>Send Draft</h2>
     <p className="muted" style={{ marginTop: 0 }}>Pick the trainer and the focus parameters. Your mail app opens with a ready draft and the trainer confirm link. You press Send there.</p>
@@ -347,7 +348,7 @@ function DraftPopup({ r, info, weak, onClose }) {
         <input type="checkbox" checked={on} onChange={() => toggle(k)} style={{ marginRight: 6 }} />{k}{p != null && <span className="muted"> {p}%</span>}</label>); })}</div>
     <textarea placeholder="Note for the trainer (optional)" value={note} onChange={(e) => setNote(e.target.value)} rows={4} style={{ width: "100%", margin: "14px 0 8px", boxSizing: "border-box" }} />
     <div style={{ paddingBottom: 14 }}><button disabled={busy} onClick={go}>Open mail draft</button></div>
-  </div></div>;
+  </div></div>, document.body);
 }
 
 export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script, audioUrl, onDelete, mailBtns }) {
