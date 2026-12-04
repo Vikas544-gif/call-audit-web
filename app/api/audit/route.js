@@ -16,7 +16,7 @@ const MAX_FLIGHT = Number(process.env.AUDIT_MAX_FLIGHT) || 3;
 const DAY = 24 * 3600 * 1000;
 
 function buildPrompt(params, mand) {
-  const shape = "{" + params.map((p) => `"${p.label}":0-${p.max}`).join(",") + "}";
+  const shape = "{" + params.map((p) => `"${p.label}":0-${p.max}|"NA"`).join(",") + "}";
   const list = params.map((p) => `- ${p.label} (max ${p.max})${p.q ? ": " + p.q : ""}`).join("\n");
   const ms = mand.length ? `\nMANDATORY STATEMENTS (result "yes", "partial" or "no"; "evidence" = the exact words from the script that prove it, or "" if none):\n${mand.map((m, i) => `${i + 1}. ${m}`).join("\n")}\nFor time-based statements (for example "within 3 minutes of call start") use the [mm:ss] times in the script.\n` : "";
   return `You are a senior quality auditor for Indian stock market / PMS / advisory / demat sales teams. You audit a sales call from its script.
@@ -30,19 +30,21 @@ HOW TO SCORE each parameter (0 to its max points, whole or half points):
 - 0: not done at all. Do not give marks for things that are not in the script.
 Be strict and consistent. Use the description after the colon as what to look for.
 
+NOT APPLICABLE ("NA"): give "NA" instead of a number ONLY when the agent had NO fair chance to do that parameter, and explain it in "naReasons" (one short plain sentence per NA parameter). Valid cases: (1) the call was cut or dropped before the topic came up; (2) the customer was unavailable, busy or asked to talk later; (3) the customer himself deferred or declined the topic, for example said "I am already on the website", "I will check later" or "baad me dekhte hain", so the agent could not walk through it; (4) the topic truly does not apply to this call. If the agent had the chance and skipped it, or did it badly, score it normally (0 if not done). Never use "NA" to be generous or when unsure. If the whole call was cut or incomplete, set "callIncomplete" to true and give "incompleteReason".
+
 EVIDENCE RULES: every item in "mistakes", "aiMistakes" and "flags" must have a "quote" that really exists in the script, and "at" = the [mm:ss] time of that line. Never invent a quote or a fact. If nothing is wrong, return an empty list. Put the most important items first. Keep every sentence short.
 
 Return ONLY valid JSON (no markdown) in exactly this shape:
 {"agentSpeaker":"A"|"B"|"unknown","outcome":"Likely Sale"|"Warm Lead"|"Lost","summary":"2 short lines","why":"the main reason the sale did or did not happen",
 "strategy":"No Strategy"|"5 in 5"|"Combo"|"MPO","callStatus":"Follow-up"|"Interested"|"Not Interested"|"Not Connected",
-"scores":${shape},
+"scores":${shape},"naReasons":{"PARAMETER NAME":"why the agent had no fair chance (only for NA parameters, otherwise leave {})"},"callIncomplete":false,"incompleteReason":"",
 "mistakes":[{"parameter":"exact parameter name from the list","mistake":"","at":"mm:ss","quote":"","fix":"what to say instead"}],
 "aiMistakes":[{"category":"short label","severity":"High"|"Medium"|"Low","mistake":"","at":"mm:ss","quote":"","why":"why it hurts the sale or the customer","fix":""}],
 "mandatory":[{"statement":"exact statement text","result":"yes"|"partial"|"no","evidence":""}],
 "flags":[{"issue":"compliance problem","severity":"High"|"Medium"|"Low","at":"mm:ss","quote":"","fix":""}],
 "strengths":[""],"objections":[{"objection":"","handled":true,"better":""}],"missed":[""],"tips":[""]}
 Limits: at most 8 mistakes, 8 aiMistakes, 5 flags, 4 strengths, 5 objections, 4 missed, 5 tips.
-Every parameter that scores below 60% of its max must have at least one entry in "mistakes" with that parameter's name.
+Every parameter that scores below 60% of its max (not the NA ones) must have at least one entry in "mistakes" with that parameter's name.
 "aiMistakes" are mistakes you notice anywhere in the call that are NOT limited to the parameters: wrong or misleading information, guaranteed or assured returns, rudeness or poor tone, interrupting the customer, long silence or dead air, not answering a question, pressure selling, false urgency, not confirming details, a weak closing, unprofessional language, wrong product facts. "strategy" = the main strategy pitched ("No Strategy" if none). "callStatus" = how the call ended: "Interested" (agreed or clear interest), "Follow-up" (callback or follow-up fixed, or wants time), "Not Interested", "Not Connected" (no real conversation).
 Check compliance carefully: guaranteed or assured returns, fixed profit claims, tips from operators, hiding risk, pressure selling, misleading past performance, asking for OTP or passwords.
 PARAMETERS:
