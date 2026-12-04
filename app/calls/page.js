@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useStore, api, colr, avg, uniq, fmtDur } from "../components/data";
+import { continueAudit } from "../../lib/continue";
 import { Gate, AdminNav, Modal, Detail } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf, custKey } from "../../lib/filters";
@@ -152,7 +153,7 @@ export default function CallsPage() {
                   </button>))}
               </div>
             </div>)}
-          <Detail key={sel.ts} r={sel} info={info(sel)} params={params} weakPct={mcfg.weakPct} taskMap={taskMap} busy={busy} onSend={(m) => sendMail(sel, m)} onDelete={() => askOne(sel)} />
+          <Detail key={sel.ts} r={sel} info={info(sel)} params={params} weakPct={mcfg.weakPct} taskMap={taskMap} busy={busy} onSend={(m) => sendMail(sel, m)} onDelete={() => askOne(sel)} onContinue={(file, say) => continueAudit({ r: sel, file, params, mcfg, amap: S.amap, say }).then((u) => { S.setAudits(hist.map((x) => (x.ts === sel.ts ? { ...x, ...u, tasks: x.tasks } : x))); })} />
         </Modal>)}
     </Gate>
   );
