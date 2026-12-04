@@ -222,10 +222,10 @@ export default function AuditPage() {
             <label>Call status<select value={cstatus} onChange={(e) => setCstatus(e.target.value)}><option value="Auto">Auto (AI decides)</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
           </div>
           <label className={"drop" + (drag ? " on" : "")} onDragOver={(e) => { e.preventDefault(); if (!busy) setDrag(true); }} onDragLeave={() => setDrag(false)}
-            onDrop={(e) => { e.preventDefault(); setDrag(false); if (busy) return; const fl = [...e.dataTransfer.files].filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg|amr|mp4)$/i.test(f.name)); if (fl.length) setFiles(fl); }}>
-            <input className="vh" key={fileKey} type="file" accept="audio/*" multiple onChange={(e) => setFiles([...e.target.files])} disabled={busy} />
+            onDrop={(e) => { e.preventDefault(); setDrag(false); if (busy) return; const fl = [...e.dataTransfer.files].filter((f) => /^(audio|video)\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg|oga|opus|amr|wma|flac|mpeg|mpg|mpga|mp2|mp4|m4v|webm|3gp|3gpp|3g2|mov|mka|aiff?|caf|wv)$/i.test(f.name)); if (fl.length) setFiles(fl); }}>
+            <input className="vh" key={fileKey} type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.amr,.wma,.flac,.mpeg,.mpg,.mpga,.mp4,.webm,.3gp,.3gpp,.mov,.mka,.aiff,.caf" multiple onChange={(e) => setFiles([...e.target.files])} disabled={busy} />
             <b>{files.length ? "Choose different recordings" : "Drop call recordings here"}</b>
-            <span>or click to choose files. MP3, WAV, M4A. You can add many calls at once.</span>
+            <span>or click to choose files. MP3, WAV, M4A, AAC, OGG, OPUS, AMR, MPEG, MP4 and more. You can add many calls at once.</span>
           </label>
           {files.length > 0 && (
             <div>
