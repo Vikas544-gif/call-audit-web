@@ -65,8 +65,11 @@ export default function HierarchyPage() {
       (ti >= 0 ? byTr[ti] : noTr).push({ tl, tlEmail, agents: mine });
     });
     const set = (auditors || []).map((a) => (typeof a === "string" ? a : a && a.name)).filter((a) => org.qa[a] === c);
-    const qa = set.length ? set : (autoQa[c] || []).slice(0, 1);
-    return { c, trs, byTr, noTr, qa, auto: !set.length, total: ag.filter((a) => a.active !== false).length };
+    const ppl = org.qaPeople.filter((x) => x.center === c);
+    const qa = ppl.length ? ppl : (set.length ? set : (autoQa[c] || []).slice(0, 1)).map((n) => ({ name: n, email: "" }));
+    const auto = !ppl.length && !set.length;
+    if (trs.length === 1 && noTr.length) { byTr[0].push(...noTr.splice(0)); }
+    return { c, trs, byTr, noTr, qa, auto, total: ag.filter((a) => a.active !== false).length };
   }), [amap, centers, auditors, mcfg, cv, autoQa]);
 
   const heads = org.heads;
@@ -120,7 +123,7 @@ export default function HierarchyPage() {
               <div className="hcolw" key={c}>
                 <Node role="Centre" name={c} tone="cn" extra={<div className="hem">{total} active agents</div>} />
                 <div className="hnest">
-                  {qa.length ? qa.map((a) => <Node key={a} role="Quality Auditor" name={a} tone="qa" hint={auto ? "From audit history" : ""} />)
+                  {qa.length ? qa.map((a) => <Node key={a.name} role="Quality Auditor" name={a.name} email={a.email} tone="qa" hint={auto ? "From audit history" : ""} />)
                     : <Node role="Quality Auditor" name="" tone="qa empty" hint="Pick a centre for each auditor in Edit names" />}
                   <div className="hnest">
                     {trs.map((t, i) => (
