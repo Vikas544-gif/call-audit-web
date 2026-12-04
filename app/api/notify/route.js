@@ -10,7 +10,7 @@ const emails = (a) => (Array.isArray(a) ? a : String(a || "").split(/[,;\s]+/)).
 // mode: "all" = agent mail + follow-ups | "agent" = only the agent mail | "tasks" = only trainer/TL follow-ups
 // Emails are looked up on the server, so the audit page never sees them.
 export async function POST(req) {
-  if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
+  if (!await roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
   if (!configured()) return Response.json({ error: "Database is not connected." }, { status: 501 });
   try {
     const b = await req.json();
