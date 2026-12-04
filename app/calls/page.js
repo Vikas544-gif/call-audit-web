@@ -153,7 +153,7 @@ export default function CallsPage() {
                   </button>))}
               </div>
             </div>)}
-          <Detail key={sel.ts} r={sel} info={info(sel)} params={params} weakPct={mcfg.weakPct} taskMap={taskMap} busy={busy} onSend={(m) => sendMail(sel, m)} onDelete={() => askOne(sel)} onContinue={(file, say) => continueAudit({ r: sel, file, params, mcfg, amap: S.amap, say }).then((u) => { S.setAudits(hist.map((x) => (x.ts === sel.ts ? { ...x, ...u, tasks: x.tasks } : x))); })} />
+          <Detail key={sel.ts} r={sel} info={info(sel)} params={params} weakPct={mcfg.weakPct} taskMap={taskMap} busy={busy} onSend={(m) => sendMail(sel, m)} onDelete={() => askOne(sel)} onContinue={(file, say) => continueAudit({ r: sel, file, params, mcfg, amap: S.amap, say }).then((u) => { S.setAudits(hist.map((x) => (x.ts === sel.ts ? { ...u, tasks: x.tasks } : x))); })} />
         </Modal>)}
     </Gate>
   );
