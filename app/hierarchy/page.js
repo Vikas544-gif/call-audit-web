@@ -61,7 +61,7 @@ export default function HierarchyPage() {
       mine.forEach((a) => { const e = low(a.trainerEmail); if (e) cnt[e] = (cnt[e] || 0) + 1; });
       const best = Object.entries(cnt).sort((x, y) => y[1] - x[1])[0];
       const ti = best ? trs.findIndex((t) => low(t.email) === best[0]) : -1;
-      const tlEmail = (mine.find((a) => a.tlEmail) || {}).tlEmail || "";
+      const tlEmail = (mine.find((a) => /@/.test(a.tlEmail || "")) || {}).tlEmail || "";
       (ti >= 0 ? byTr[ti] : noTr).push({ tl, tlEmail, agents: mine });
     });
     const set = (auditors || []).map((a) => (typeof a === "string" ? a : a && a.name)).filter((a) => org.qa[a] === c);
