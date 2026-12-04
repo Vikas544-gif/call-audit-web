@@ -19,7 +19,7 @@ export async function GET(req) {
       const { mistakesFull, ...pub } = t;
       return Response.json({ task: pub });
     }
-    if (roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
+    if (await roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
     const [flat] = await pipeline([["HGETALL", "tasks"]]);
     const tasks = [];
     for (let i = 1; i < (flat || []).length; i += 2) { const t = parse(flat[i]); if (t) { delete t.mistakesFull; tasks.push(t); } }
