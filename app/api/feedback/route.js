@@ -10,7 +10,7 @@ const YN = ["yes", "no", "partly"];
 const statusOf = (f) => (f && f.agent && f.trainer ? "Complete" : "Pending");
 // The agent's and the trainer's answers are saved in their own fields ("fbr": "<id>:agent" / "<id>:trainer"),
 // so two people sending at the same moment can never overwrite each other.
-const withAnswers = (f, ag, tr) => ({ ...f, agent: parse(ag), trainer: parse(tr) });
+const withAnswers = (f, ag, tr, tl) => ({ ...f, agent: parse(ag), trainer: parse(tr), tl: parse(tl) });
 
 // GET ?id=  -> public (the agent / trainer opens it from the mail link; the id is unguessable): only what the form needs
 // GET       -> admin only: every feedback record with its audit
@@ -19,23 +19,23 @@ export async function GET(req) {
   const id = new URL(req.url).searchParams.get("id");
   try {
     if (id) {
-      const [v, ag, tr] = await pipeline([["HGET", "fb", id], ["HGET", "fbr", id + ":agent"], ["HGET", "fbr", id + ":trainer"]]);
-      const f = withAnswers(parse(v) || {}, ag, tr);
+      const [v, ag, tr, tl] = await pipeline([["HGET", "fb", id], ["HGET", "fbr", id + ":agent"], ["HGET", "fbr", id + ":trainer"], ["HGET", "fbr", id + ":tl"]]);
+      const f = withAnswers(parse(v) || {}, ag, tr, tl);
       if (!f.id) return Response.json({ error: "This link is not valid." }, { status: 404 });
       const [av] = await pipeline([["HGET", "audits", String(f.ts)]]);
       const a = parse(av) || {};
-      return Response.json({ fb: { rep: f.rep, date: String(a.date || "").split(",")[0], customer: a.customer || "", score: a.total, agentDone: Boolean(f.agent), trainerDone: Boolean(f.trainer) } });
+      return Response.json({ fb: { rep: f.rep, date: String(a.date || "").split(",")[0], customer: a.customer || "", score: a.total, agentDone: Boolean(f.agent), trainerDone: Boolean(f.trainer), tlDone: Boolean(f.tl) } });
     }
     if (roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
     const [flat, rflat] = await pipeline([["HGETALL", "fb"], ["HGETALL", "fbr"]]);
     const ans = {};
     for (let i = 0; i < (rflat || []).length; i += 2) ans[rflat[i]] = rflat[i + 1];
     const recs = [];
-    for (let i = 1; i < (flat || []).length; i += 2) { const f = parse(flat[i]); if (f) recs.push(withAnswers(f, ans[f.id + ":agent"], ans[f.id + ":trainer"])); }
+    for (let i = 1; i < (flat || []).length; i += 2) { const f = parse(flat[i]); if (f) recs.push(withAnswers(f, ans[f.id + ":agent"], ans[f.id + ":trainer"], ans[f.id + ":tl"])); }
     const au = recs.length ? await pipeline(recs.map((f) => ["HGET", "audits", String(f.ts)])) : [];
     const items = recs.map((f, i) => {
       const a = parse(au[i]) || {};
-      return { id: f.id, ts: f.ts, rep: f.rep, created: f.created, agent: f.agent || null, trainer: f.trainer || null, status: statusOf(f), date: String(a.date || "").split(",")[0], customer: a.customer || "", score: a.total, auditor: a.auditor || "" };
+      return { id: f.id, ts: f.ts, rep: f.rep, created: f.created, agent: f.agent || null, trainer: f.trainer || null, tl: f.tl || null, status: statusOf(f), date: String(a.date || "").split(",")[0], customer: a.customer || "", score: a.total, auditor: a.auditor || "" };
     }).sort((x, y) => (y.ts || 0) - (x.ts || 0));
     return Response.json({ items });
   } catch (e) {
@@ -72,12 +72,12 @@ export async function POST(req) {
       const trainerOk = clip(b.trainerOk, 10);
       if (!YN.includes(trainerOk)) return Response.json({ error: "Please say whether the trainer gave you proper training." }, { status: 400 });
       field = id + ":agent"; rec = { at: Date.now(), trainerOk, tlIssue: clip(b.tlIssue, 2000), text: clip(b.text, 2000) };
-    } else if (b.as === "trainer") {
+    } else if (b.as === "trainer" || b.as === "tl") {
       const done = clip(b.done, 10);
       if (!YN.includes(done)) return Response.json({ error: "Please say whether the training was given." }, { status: 400 });
       const name = clip(b.name, 120);
       if (!name) return Response.json({ error: "Please enter your name." }, { status: 400 });
-      field = id + ":trainer"; rec = { at: Date.now(), done, name, date: clip(b.date, 20), remarks: clip(b.remarks, 2000) };
+      field = id + ":" + b.as; rec = { at: Date.now(), done, name, date: clip(b.date, 20), remarks: clip(b.remarks, 2000) };
     } else return Response.json({ error: "Bad request" }, { status: 400 });
     await pipeline([["HSET", "fbr", field, JSON.stringify(rec)]]);
     return Response.json({ ok: true });
