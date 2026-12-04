@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { colr, rd, api, fmtDur } from "./data";
 import { parseTranscript, lineHasQuote } from "../../lib/transcript";
-import { weakParams, ownerOf } from "../../lib/defaults";
+import { weakParams, ownerOf, notScored } from "../../lib/defaults";
 import { openAuditMail, openDraftMail, emailFor, WHO } from "../../lib/mailto";
 
 export const Logo = () => (
@@ -407,7 +407,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
     <SeekCtx.Provider value={seekFn}>
     <div>
       <div className="c" style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
-        <Ring p={r.total} />
+        {notScored(r) ? <div className="ring"><b style={{ fontSize: 15, textAlign: "center" }}>Not scored</b></div> : <Ring p={r.total} />}
         <div style={{ flex: 1, minWidth: 220 }}>
           <div style={{ fontSize: 18, fontWeight: 600 }}>{r.rep} <span className="muted" style={{ fontSize: 14.5, fontWeight: 400, marginLeft: 6 }}>{info.center}, TL {info.tl || "-"}</span> <span className={"tag " + (r.outcome === "Likely Sale" ? "on1" : r.outcome === "Lost" ? "bad" : "warn1")} style={{ marginLeft: 6 }}>{r.outcome}</span>{r.naCount > 0 && <span className="tag own" style={{ marginLeft: 6 }} title="Parameters not scored because the agent had no fair chance (benefit of doubt)">BOD: {r.naCount}</span>}{r.incomplete && <span className="tag bad" style={{ marginLeft: 6 }} title={r.incompleteReason || "Some parameters were not scored"}>Call cut / incomplete</span>}{r.followup && <span className="tag own" style={{ marginLeft: 6 }} title={"Earlier audited calls of this customer: " + (r.followup.prev || []).map((p) => `${p.date}: ${p.total}%${p.outcome ? `, ${p.outcome}` : ""}`).join(" | ")}>Follow-up call #{r.followup.n}</span>}{clips && <span className="tag own" style={{ marginLeft: 6 }} title={"This audit scored " + clips.length + " calls of this customer together as one conversation"}>Combined audit · {clips.length} calls</span>}</div>
           <div style={{ margin: "6px 0" }}><span className="muted">Customer</span> <b>{r.customer || "-"}</b>{r.contactId ? <span><span className="muted" style={{ marginLeft: 14 }}>Contact ID</span> <b>{r.contactId}</b></span> : null}</div>
@@ -585,7 +585,7 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
       <div className="row" style={{ margin: "14px 0 6px" }}><h3 style={{ margin: 0, flex: 1 }}>{items.length} audit{items.length === 1 ? "" : "s"} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>click a call to open it</span></h3>{onHistory && pop.hist ? <button className="g" onClick={() => onHistory(pop.hist)}>Open in Audit history</button> : null}</div>
       {!items.length ? <div className="empty">No audits here.</div> : (
         <div className="sc" style={{ maxHeight: 360 }}><table className="t"><thead><tr><th className="l">Date</th><th className="l">Agent</th><th className="l">Auditor</th><th className="l">Customer</th><th>Score</th><th>Result</th><th>Mistakes</th></tr></thead>
-          <tbody>{items.map((h) => <tr key={h.ts} className="rowlink" onClick={() => setSel(h)}><td className="l">{dShort(h.ts)}</td><td className="l"><b>{h.rep}</b></td><td className="l">{h.auditor || "-"}</td><td className="l">{h.customer || "-"}</td><td><Grade v={h.total} weak={weakPct} /></td><td><span className={"tag " + (h.total >= passMark ? "on1" : "bad")}>{h.total >= passMark ? "Pass" : "Fail"}</span></td><td>{(h.mistakes || []).length}</td></tr>)}</tbody></table></div>)}
+          <tbody>{items.map((h) => <tr key={h.ts} className="rowlink" onClick={() => setSel(h)}><td className="l">{dShort(h.ts)}</td><td className="l"><b>{h.rep}</b></td><td className="l">{h.auditor || "-"}</td><td className="l">{h.customer || "-"}</td><td>{notScored(h) ? <span className="tag own">Not scored</span> : <Grade v={h.total} weak={weakPct} />}</td><td><span className={"tag " + (notScored(h) ? "own" : h.total >= passMark ? "on1" : "bad")}>{notScored(h) ? "BOD" : h.total >= passMark ? "Pass" : "Fail"}</span></td><td>{(h.mistakes || []).length}</td></tr>)}</tbody></table></div>)}
     </Modal>
   );
                                                                                                                                                                  }
