@@ -1,9 +1,37 @@
 "use client";
 // Settings block for the Hierarchy page: centre heads, quality manager, trainers, and which centre each auditor sits in.
 // Saved inside the existing settings record (mcfg.org), nothing new in the database.
+// Starting names (from the quality team's hierarchy sheet); used until someone edits the names in Settings.
+const D = {
+  heads: [
+    { name: "Akil Jariwala", email: "akil@gmail.com", center: "" },
+    { name: "Edwin Thomas", email: "edwin.thomas@researchandranking.com", center: "" },
+    { name: "Pravin Chijwani", email: "pravin.chijwani@equentis.com", center: "" },
+    { name: "Aakash Jangam", email: "aakash.jangam@researchandranking.com", center: "" },
+  ],
+  qm: { name: "Francis", email: "francis@infinityservicesindia.com" },
+  trainers: [
+    { name: "Francis", email: "francis@infinityservicesindia.com", center: "Thane" },
+    { name: "Priyanka More", email: "priyanka@infinityservicesindia.com", center: "Navi Mumbai" },
+    { name: "Sreerag Poothoute", email: "sreerag@infinityservicesindia.com", center: "Pune" },
+    { name: "Vishakha Mehta", email: "vishakha@infinityservicesindia.com", center: "Malad" },
+  ],
+  qaPeople: [
+    { name: "Nitin Awal", email: "nitin@infinityservicesindia.com", center: "Thane" },
+    { name: "Nandini Jena", email: "nandini@infinityservicesindia.com", center: "Navi Mumbai" },
+    { name: "Neha Pillay", email: "neha.p@infinityservicesindia.com", center: "Pune" },
+    { name: "Vishakha Mehta", email: "vishakha@infinityservicesindia.com", center: "Malad" },
+  ],
+};
 export const orgOf = (mcfg) => {
   const o = (mcfg && mcfg.org) || {};
-  return { heads: o.heads || [], qm: o.qm || { name: "", email: "" }, trainers: o.trainers || [], qa: o.qa || {} };
+  return {
+    heads: o.heads && o.heads.length ? o.heads : D.heads,
+    qm: o.qm && o.qm.name ? o.qm : D.qm,
+    trainers: o.trainers && o.trainers.length ? o.trainers : D.trainers,
+    qa: o.qa || {},
+    qaPeople: D.qaPeople,
+  };
 };
 
 export default function OrgSettings({ S }) {
