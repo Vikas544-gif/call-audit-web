@@ -27,7 +27,7 @@ export default function CentresPage() {
     const au = list.filter((h) => infoOf(amap, h).center === c);
     const reps = uniq(au.map((h) => h.rep));
     const pass = au.filter((h) => h.total >= passMark).length;
-    const pw = params.map((p) => { const a = au.filter((h) => h.sc[p.label]).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? avg(a) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
+    const pw = params.map((p) => { const a = au.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? avg(a) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
     const agentAvg = reps.map((r) => ({ r, v: avg(au.filter((h) => h.rep === r).map((h) => h.total)) })).sort((a, b) => b.v - a.v);
     const mnd = avg(au.map(mandScore).filter((x) => x != null));
     return {
