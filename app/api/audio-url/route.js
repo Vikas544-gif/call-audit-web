@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 // admin asks for a playable link (valid for one hour) for a saved recording
 export async function GET(req) {
-  if (roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
+  if (await roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
   if (!configured()) return Response.json({ error: "Database not connected" }, { status: 501 });
   const ts = new URL(req.url).searchParams.get("ts");
   if (!ts) return Response.json({ error: "Missing ts" }, { status: 400 });
