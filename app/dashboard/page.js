@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, mandScore, pct, TENURES } from "../components/data";
-import { Gate, AdminNav, Combo, MixBar, Drill } from "../components/ui";
+import { Gate, AdminNav, Combo, MixBar, Drill, Modal } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
 import { weakParams, ownerOf, notScored, bodN } from "../../lib/defaults";
@@ -46,7 +46,17 @@ export default function DashboardPage() {
   const board = uniq(rows.map((r) => r.center)).map((c) => ({ center: c, tls: uniq(rows.filter((r) => r.center === c).map((r) => r.tl)).map((t) => ({ tl: t, agents: rows.filter((r) => r.center === c && r.tl === t).sort((a, b) => a.tot - b.tot) })) }));
   const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/calls"; };
   const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
-  const [pop, setPop] = useState(null);
+  const [pop, setPop] = useState(null), [ad, setAd] = useState(null);
+  const dayT = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + ", " + new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const openCall = (h) => { F.apply({ fa: [h.rep] }); window.location.href = "/calls?ts=" + h.ts; };
+  // one agent: the last call and, for every parameter, how it scored on that call against the agent's average
+  const agentDetail = (name) => {
+    const au = list.filter((h) => h.rep === name).sort((x, y) => y.ts - x.ts); if (!au.length) return null;
+    const last = au[0], prev = au[1] || null, r = rows.find((x) => x.a === name);
+    const pc = (h, l) => (h.sc[l] && h.sc[l].max ? (h.sc[l].s / h.sc[l].max) * 100 : null);
+    const ps = params.map((p, i) => { const now = pc(last, p.label), av = r && r.cells[i] != null ? r.cells[i] * 100 : null, bod = last.sc[p.label] && last.sc[p.label].na; return { label: p.label, max: p.max, now, av, bod, d: now != null && av != null ? Math.round(now - av) : null }; }).sort((a, b) => (a.now == null ? 999 : a.now) - (b.now == null ? 999 : b.now));
+    return { name, au, last, prev, r, ps };
+  };
   const taskMap = Object.fromEntries((S.tasks || []).map((t) => [t.id, t]));
   const allPop = (title, items, sub, extra) => setPop({ title, sub, items, extra, stats: [{ v: items.length, l: "audits" }, { v: items.length ? Math.round(avg(items.map((h) => h.total))) + "%" : "-", l: "average score" }, { v: items.filter((h) => h.total >= passMark).length, l: "pass" }, { v: items.filter((h) => h.total < passMark).length, l: "fail" }] });
   const agentPop = (name) => { const au = list.filter((h) => h.rep === name), i = info(au[0] || {}); allPop(name, au, `${i.center || "-"} · TL ${i.tl || "-"}`); };
@@ -132,7 +142,7 @@ export default function DashboardPage() {
 
         <div className="c">
           <div className="row">
-            <h3 style={{ margin: 0, flex: 1 }}>Agent-wise report <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>(all scores in %)</span></h3>
+            <h3 style={{ margin: 0, flex: 1 }}>Agent-wise report <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>(all scores in %). Click an agent row to see the last call and each parameter.</span></h3>
             <button className="g" disabled={!rows.length} onClick={() => dl("agent-report.csv", [["Center", "TL Name", "Agent Name", "Status", "Audit Count", ...params.map((p) => p.label + " %"), "Total %"], ...rows.map((r) => [r.center, r.tl, r.a, r.active ? "Active" : "Inactive", r.n, ...r.cells.map((c) => (c == null ? "" : Math.round(c * 100))), r.tot])])}>Report Download (Excel)</button>
             <button className="g" disabled={!list.length} onClick={() => dl("audit-wise-report.csv", [["Date", "Auditor", "Center", "TL Name", "Agent Name", "Customer", "Contact ID", "File", "Call length (min)", "Call Type", "Outcome", "Total %", ...params.map((p) => p.label + " %"), "Why"], ...list.map((h) => { const i = info(h); return [h.date, h.auditor || "-", i.center, i.tl, h.rep, h.customer, h.contactId, h.file, h.durationSec ? Math.round(h.durationSec / 6) / 10 : "", h.type, h.outcome, h.total, ...params.map((p) => (h.sc[p.label] && h.sc[p.label].max ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : h.sc[p.label] && h.sc[p.label].na ? "BOD" : "")), h.why]; })])}>Audit-wise Download</button>
             <button className="g" onClick={() => window.print()}>Print / PDF</button>
@@ -140,7 +150,7 @@ export default function DashboardPage() {
           {!rows.length ? <div className="empty">No audits match these filters. Run an audit on the Audit page or clear the filters.</div> : (
             <div className="sc"><table className="t dense"><thead><tr><th className="l">Center</th><th className="l">TL Name</th><th className="l">Agent Name</th><th>Status</th><th>Audit Count</th>{params.map((p) => <th key={p.label}>{p.label}<small>weight {p.max}</small></th>)}<th>Total %</th></tr></thead>
               <tbody>
-                {rows.map((r) => <tr key={r.a}><td className="l">{r.center}</td><td className="l">{r.tl}</td><td className="l"><b>{r.a}</b></td><td><span className={"tag " + (r.active ? "on1" : "off1")}>{r.active ? "Active" : "Inactive"}</span></td><td>{r.n}</td>{r.cells.map((c, i) => <td key={i} style={{ background: heat(c == null ? null : c * 100, weak) }}>{c == null ? "-" : pct(c * 100)}</td>)}<td style={{ background: heat(r.tot, weak), fontWeight: 600 }}>{r.tot}%</td></tr>)}
+                {rows.map((r) => <tr key={r.a} className="rowlink" onClick={() => setAd(r.a)} title="Click to see this agent's last call and parameters"><td className="l">{r.center}</td><td className="l">{r.tl}</td><td className="l"><b>{r.a}</b></td><td><span className={"tag " + (r.active ? "on1" : "off1")}>{r.active ? "Active" : "Inactive"}</span></td><td>{r.n}</td>{r.cells.map((c, i) => <td key={i} style={{ background: heat(c == null ? null : c * 100, weak) }}>{c == null ? "-" : pct(c * 100)}</td>)}<td style={{ background: heat(r.tot, weak), fontWeight: 600 }}>{r.tot}%</td></tr>)}
                 <tr><td className="l" colSpan={3}><b>TEAM AVERAGE</b></td><td></td><td><b>{list.length}</b></td>{colAvg.map((c, i) => <td key={i} style={{ fontWeight: 700 }}>{c == null ? "-" : pct(c * 100)}</td>)}<td style={{ fontWeight: 700 }}>{Math.round(avgAll)}%</td></tr>
               </tbody></table></div>
           )}
@@ -156,6 +166,21 @@ export default function DashboardPage() {
         )}
         <p className="muted noprint" style={{ marginTop: 16 }}>To see the individual calls, their mistakes and the recordings, open <a href="/calls" style={{ fontWeight: 600 }}>Audited calls</a>.</p>
       </div>
+      {ad && (() => { const d = agentDetail(ad); if (!d) return null; const i = info(d.last); const pc = (h, l) => (h.sc[l] && h.sc[l].max ? (h.sc[l].s / h.sc[l].max) * 100 : null); return (
+        <Modal onClose={() => setAd(null)}>
+          <div className="cust-h"><h3>{d.name}</h3><span className="muted">{i.center || "-"} · TL {i.tl || "-"}</span><span className="tag own">{d.au.length} audit{d.au.length === 1 ? "" : "s"}</span><span className="tag own">Average {d.r ? d.r.tot : "-"}%</span></div>
+          <p className="muted" style={{ fontSize: 13, margin: "4px 0 8px" }}>Every call of this agent, last call first, with the score of each parameter. The Average row is the overall rate per parameter. Tap a call to open it.</p>
+          <div className="sc"><table className="t dense adt"><thead><tr><th className="l">Call</th><th>Total</th>{params.map((p) => <th key={p.label}>{p.label}</th>)}</tr></thead>
+            <tbody>
+              <tr className="adavg"><td className="l"><b>AVERAGE</b><small className="muted"> all {d.au.length} call{d.au.length === 1 ? "" : "s"}</small></td><td style={{ background: heat(d.r ? d.r.tot : null, weak), fontWeight: 700 }}>{d.r ? d.r.tot + "%" : "-"}</td>{params.map((p, k) => { const v = d.r && d.r.cells[k] != null ? d.r.cells[k] * 100 : null; return <td key={p.label} style={{ background: heat(v, weak), fontWeight: 700 }}>{v == null ? "-" : pct(v)}</td>; })}</tr>
+              {d.au.map((h, k) => <tr key={h.ts} className="rowlink adc" onClick={() => openCall(h)} title="Open this call">
+                <td className="l">{k === 0 && <span className="adlast">LAST CALL</span>}<b>{h.customer || "Customer not named"}{h.contactId ? " · ID " + h.contactId : ""}</b><small className="muted">{dayT(h.ts)} · Open ›</small></td>
+                <td style={{ background: heat(h.total, weak), fontWeight: 700 }}>{h.total}%</td>
+                {params.map((p) => { const v = pc(h, p.label), bod = h.sc[p.label] && h.sc[p.label].na; return <td key={p.label} style={{ background: heat(v, weak) }}>{v == null ? (bod ? "BOD" : "-") : pct(v)}</td>; })}
+              </tr>)}
+            </tbody></table></div>
+          <p className="muted" style={{ fontSize: 12, margin: "8px 0" }}>Red is below the {weak}% weak limit. BOD means the agent had no fair chance, so it is not scored.</p>
+        </Modal>); })()}
       <Drill pop={pop} onClose={() => setPop(null)} info={info} params={params} weakPct={weak} passMark={passMark} taskMap={Object.fromEntries(tasks.map((t) => [t.id, t]))} onHistory={null} />
     </Gate>
   );

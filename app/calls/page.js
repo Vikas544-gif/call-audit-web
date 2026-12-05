@@ -124,6 +124,13 @@ export default function CallsPage() {
     return { name, center: i.center, tl: i.tl, n: all.length, avg: au0.length ? Math.round(avg(au0.map((h) => h.total))) : null, last: au0.length ? au0[0].total : null, calls: all, nm: all.reduce((x, h) => x + (h.mistakes || []).length, 0), wkN: all.reduce((x, h) => x + weakOf(h).length, 0), dur: all.reduce((x, h) => x + (h.durationSec || 0), 0), bod: hist.filter((h) => h.rep === name).reduce((x, h) => x + bodN(h), 0), delta: au0[1] ? au0[0].total - au0[1].total : null, top: Object.entries(wk).sort((a, b) => b[1] - a[1]).slice(0, 3), lastTs: au[0].ts };
   }).sort((a, b) => b.lastTs - a.lastTs);
 
+  // ?ts=<audit> in the address opens that call (used by the dashboard)
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("ts");
+    if (!t || !hist.length || window.__tsDone) return;
+    const c = hist.find((x) => String(x.ts) === t);
+    if (c) { window.__tsDone = true; setOpen({ key: custKey(c), ts: c.ts }); }
+  }, [hist.length, list.length]);
   const og = open ? groups.find((g) => g.key === open.key) : null;
   const sel = og ? og.calls.find((c) => c.ts === open.ts) || og.latest : null;
 
