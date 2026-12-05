@@ -577,3 +577,28 @@ input,select,textarea{border-radius:12px}
 .mini.on{background:#fde7e4;color:#a82a20}.mini.on .mb{background:#c73a2e}.mini.on .mw{width:70px}
 .mini .mt{white-space:nowrap}
 @media(max-width:600px){.mini .mb{width:32px;height:32px;font-size:13px}.mini{padding:3px 12px 3px 3px;font-size:13px}}
+.ag.agc{cursor:default;display:block}
+.agc .nx-top{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.agc-l{margin-top:10px;border-top:1px solid var(--line,#e3e6ee)}
+.agc-r{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line,#e3e6ee);cursor:pointer;border-radius:8px}
+.agc-r:hover{background:var(--soft,#f1f3f9)}
+.agc-n{width:26px;height:26px;border-radius:50%;background:#e9ebef;color:#333;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex:none}
+.agc-w{flex:1;min-width:0}.agc-w b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.agc-w small{color:var(--mute,#6b7280);font-size:11px}
+.agc-m{display:flex;gap:3px;flex:none}.agc-m i{font-style:normal;font-weight:700;font-size:12px;min-width:22px;text-align:center;padding:2px 5px;border-radius:6px}
+.agc-m .r{background:#fbe4e1;color:#b3291e}.agc-m .a{background:#fbefd5;color:#9a6a0a}.agc-m .p{background:#e8e6fb;color:#5a47c9}
+.agc-r .score{flex:none;font-size:12px}
+.agc-f{display:block;margin-top:8px;color:var(--mute,#6b7280)}
+@media(max-width:600px){.agc-r .nx-open{display:none}.agc-r{gap:7px}}
+.agc-r{display:grid!important;grid-template-columns:28px 1fr auto;grid-template-areas:"n c s" "n d m";column-gap:10px;row-gap:3px;align-items:center}
+.agc-n{grid-area:n}.agc-c{grid-area:c;font-size:13px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.agc-s{grid-area:s}.agc-d{grid-area:d;color:var(--mute,#6b7280);font-size:11px}.agc-m{grid-area:m;align-items:center}
+.agc-m .nx-open{margin-left:4px;padding:3px 10px;font-size:12px}
+@media(max-width:600px){.agc-r .nx-open{display:inline-block!important}.agc-r{padding:11px 4px}}
+.agc-s{justify-self:end;padding:2px 9px;min-width:46px;text-align:center}
+.agc-m{justify-self:end}
+.agc-d{white-space:nowrap}
+.agc-c{grid-column:2}
+.agc-r{grid-template-columns:28px minmax(0,1fr) auto!important}
+.agc-d{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.agc-go{margin-left:4px;width:24px;height:24px;border-radius:50%;background:#5b3fd6;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.agc-m .nx-open{display:none!important}
+.aglist{margin:10px 0}.aglist .agc-r{padding:11px 6px}.aglist .agc-c{font-size:14px}
