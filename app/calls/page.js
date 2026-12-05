@@ -15,7 +15,7 @@ export default function CallsPage() {
   const F = useFilters(S);
   const { params, amap, mcfg, tasks } = S;
   const hist = S.audits, list = F.V.list, scoredList = list.filter((h) => !notScored(h));
-  const [view, setView] = useState("cust"), [open, setOpen] = useState(null), [busy, setBusy] = useState(false), [more, setMore] = useState(60);
+  const [view, setView] = useState("agents"), [open, setOpen] = useState(null), [agOpen, setAgOpen] = useState(null), [fromAg, setFromAg] = useState(null), [busy, setBusy] = useState(false), [more, setMore] = useState(60);
 
   useEffect(() => {
     if (!S.configured || S.locked) return;
@@ -118,10 +118,10 @@ export default function CallsPage() {
   };
 
   // one card per agent
-  const agents = uniq(scoredList.map((h) => h.rep)).map((name) => {
-    const au = scoredList.filter((h) => h.rep === name).sort((a, b) => b.ts - a.ts), i = info(au[0]), wk = {};
+  const agents = uniq(list.map((h) => h.rep)).map((name) => {
+    const all = list.filter((h) => h.rep === name).sort((a, b) => b.ts - a.ts), au0 = scoredList.filter((h) => h.rep === name).sort((a, b) => b.ts - a.ts), au = au0.length ? au0 : all, i = info(au[0]), wk = {};
     au.forEach((h) => weakOf(h).forEach((w) => { wk[w.label] = (wk[w.label] || 0) + 1; }));
-    return { name, center: i.center, tl: i.tl, n: au.length, avg: Math.round(avg(au.map((h) => h.total))), last: au[0].total, bod: hist.filter((h) => h.rep === name).reduce((x, h) => x + bodN(h), 0), delta: au[1] ? au[0].total - au[1].total : null, top: Object.entries(wk).sort((a, b) => b[1] - a[1]).slice(0, 3), lastTs: au[0].ts };
+    return { name, center: i.center, tl: i.tl, n: all.length, avg: au0.length ? Math.round(avg(au0.map((h) => h.total))) : null, last: au0.length ? au0[0].total : null, calls: all, nm: all.reduce((x, h) => x + (h.mistakes || []).length, 0), wkN: all.reduce((x, h) => x + weakOf(h).length, 0), dur: all.reduce((x, h) => x + (h.durationSec || 0), 0), bod: hist.filter((h) => h.rep === name).reduce((x, h) => x + bodN(h), 0), delta: au0[1] ? au0[0].total - au0[1].total : null, top: Object.entries(wk).sort((a, b) => b[1] - a[1]).slice(0, 3), lastTs: au[0].ts };
   }).sort((a, b) => b.lastTs - a.lastTs);
 
   const og = open ? groups.find((g) => g.key === open.key) : null;
@@ -138,22 +138,34 @@ export default function CallsPage() {
             <button className={view === "calls" ? "on" : ""} onClick={() => setView("calls")}>By call ({list.length})</button>
             <button className={view === "agents" ? "on" : ""} onClick={() => setView("agents")}>By agent ({agents.length})</button>
           </div>
-          <span className="muted" style={{ fontSize: 13 }}>{view === "cust" ? "The calls of one customer are in one card. Open a card to choose a call." : view === "calls" ? "One card for every call." : "Click an agent to see only that agent's calls."}</span>
+          <span className="muted" style={{ fontSize: 13 }}>{view === "cust" ? "The calls of one customer are in one card. Open a card to choose a call." : view === "calls" ? "One card for every call." : "One card per agent. Open a card to see all his audited calls."}</span>
         </div>
 
         {view === "agents" && (
           <div>
             {!agents.length && <div className="empty">No audits match these filters.</div>}
             <div className="cg">
-              {agents.map((a) => (
-                <div key={a.name} className="ag" style={{ cursor: "pointer" }} onClick={() => { F.apply({ fa: [a.name] }); setView("cust"); }}>
-                  <div className="row" style={{ marginBottom: 4 }}><div style={{ flex: 1 }}><h4>{a.name}</h4><small>{a.center}, TL {a.tl || "-"}</small></div><span className="score" style={{ background: colr(a.avg) }}>{a.avg}%</span></div>
-                  <div className="m row" style={{ gap: 6, fontSize: 12, marginBottom: 6 }}>
-                    <span className="tag own">{a.n} audit{a.n === 1 ? "" : "s"}</span><span className="tag own">Last {a.last}%</span><span className="tag own" title="Benefit of doubt parameters">BOD {a.bod}</span>
-                    {a.delta != null && <span className={"tag " + (a.delta > 0 ? "on1" : a.delta < 0 ? "bad" : "off1")}>{a.delta > 0 ? "▲" : a.delta < 0 ? "▼" : "–"} {Math.abs(a.delta)} pts</span>}
+              {agents.map((a) => { const tv = a.avg == null ? "ns" : a.avg >= passMark ? "ok" : a.avg >= (mcfg.weakPct || 60) ? "mid" : "low"; return (
+                <div key={a.name} className={"cd nx " + tv} onClick={() => setAgOpen(a.name)}>
+                  <div className="nx-top">
+                    <span className="nx-av">{ini(a.name)}</span>
+                    <div className="nx-who"><b>{a.name}</b><small>{a.n} call{a.n === 1 ? "" : "s"} audited</small><em className="nx-role">{a.center} · TL {a.tl || "-"}</em></div>
+                    <div className="nx-sc" title="Average of the scored calls"><b>{a.avg == null ? "N/S" : a.avg + "%"}</b><i>{a.avg == null ? "Not scored" : "Average"}</i></div>
                   </div>
-                  <small style={{ display: "flex", alignItems: "center" }}><span style={{ flex: 1 }}>{a.top.length ? "Often weak: " + a.top.map(([l, n]) => `${l} (${n})`).join(", ") : "No weak parameters"}</span><span className="nx-open">Open ›</span></small>
-                </div>))}
+                  <div className="nx-box">
+                    <div className="r"><b>{a.nm}</b><span>Mistakes</span></div>
+                    <div className="a"><b>{a.wkN}</b><span>Weak</span></div>
+                    <div className={"p" + (a.bod ? " on" : "")} title="Benefit of doubt: parameters the agent had no fair chance on, not scored"><b>{a.bod}</b><span>BOD</span></div>
+                  </div>
+                  <div className="nx-pr"><span>Average score</span><b>{a.avg == null ? "not scored" : a.avg + "% (pass " + passMark + "%)"}</b></div>
+                  <div className="nx-bar"><s style={{ width: (a.avg == null ? 0 : Math.min(100, Math.max(0, a.avg))) + "%" }} /><u style={{ left: passMark + "%" }} /></div>
+                  <div className="nx-chips">
+                    <span className="k">{a.n} audit{a.n === 1 ? "" : "s"}</span>
+                    {a.dur ? <span className="k dur">⏱ {fmtDur(a.dur)} min total</span> : null}
+                    {a.delta != null && <span className={"k " + (a.delta > 0 ? "g" : a.delta < 0 ? "r" : "")}>{a.delta > 0 ? "▲" : a.delta < 0 ? "▼" : "–"} {Math.abs(a.delta)} pts</span>}
+                  </div>
+                  <div className="nx-ft"><span>Last: {dayOf(a.lastTs)}</span><span className="nx-open">Open ›</span></div>
+                </div>); })}
             </div>
           </div>
         )}
@@ -168,8 +180,24 @@ export default function CallsPage() {
           </div>
         )}
       </div>
+      {agOpen && (() => { const a = agents.find((x) => x.name === agOpen); return a ? (
+        <Modal onClose={() => { setAgOpen(null); setFromAg(null); }}>
+          <div className="cust-h"><h3>{a.name}</h3><span className="muted">{a.center}, TL {a.tl || "-"}</span><span className="tag own">{a.n} audited call{a.n === 1 ? "" : "s"}</span></div>
+          <div className="aglist">
+            {a.calls.map((c, k) => (
+              <div key={c.ts} className="agc-r" onClick={() => { setAgOpen(null); setFromAg(a.name); setOpen({ key: custKey(c), ts: c.ts }); }} title="Open this call">
+                <span className="agc-n">{a.calls.length - k}</span>
+                <b className="agc-c">{c.customer || "Customer not named"}{c.contactId ? " · ID " + c.contactId : ""}</b>
+                <span className="score agc-s" style={{ background: notScored(c) ? "#8a93a6" : colr(c.total) }}>{notScored(c) ? "N/S" : c.total + "%"}</span>
+                <small className="agc-d">{dayOf(c.ts)}, {timeOf(c.ts)}{c.durationSec ? " · ⏱ " + fmtDur(c.durationSec) + " min" : ""}</small>
+                <span className="agc-m"><i className="r" title="Mistakes">{(c.mistakes || []).length}</i><i className="a" title="Weak">{weakOf(c).length}</i><i className="p" title="BOD">{bodN(c)}</i><span className="agc-go">›</span></span>
+              </div>))}
+          </div>
+          <small className="muted">Boxes: mistakes / weak / BOD. Tap a call to open it.</small>
+        </Modal>) : null; })()}
       {open && og && sel && (
-        <Modal onClose={() => setOpen(null)}>
+        <Modal onClose={() => { setOpen(null); setFromAg(null); }}>
+          {fromAg && <button className="g" style={{ marginBottom: 8 }} onClick={() => { setOpen(null); setAgOpen(fromAg); setFromAg(null); }}>‹ Back to list</button>}
           {og.calls.length > 1 && (
             <div>
               <div className="cust-h"><h3>{sel.customer || "Customer not named"}</h3>{sel.contactId ? <span className="muted">Contact ID {sel.contactId}</span> : null}<span className="tag own">{og.calls.length} audited calls</span></div>
