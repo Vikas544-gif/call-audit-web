@@ -4,7 +4,7 @@ import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, mandScore, pct, TENURES
 import { Gate, AdminNav, Combo, MixBar, Drill } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
-import { weakParams, ownerOf, notScored } from "../../lib/defaults";
+import { weakParams, ownerOf, notScored, bodN } from "../../lib/defaults";
 
 const shortWk = (l) => String(l).replace(/^Week\s*/i, "W").replace(/\s+/, " ");
 
@@ -34,6 +34,7 @@ export default function DashboardPage() {
   const wkData = by((h) => wkLbl(h.ts), (a, b) => a.t - b.t), tlData = by((h) => info(h).tl), tnData = by((h) => info(h).tenure, (a, b) => ti(a.label) - ti(b.label));
   const stData = by((h) => h.cstatus), ctData = by((h) => h.type), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
   const pw = params.map((p) => { const a = list.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? Math.round(avg(a)) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
+  const bodTot = list.reduce((x, h) => x + bodN(h), 0), bodAud = list.filter((h) => bodN(h) > 0);
   const ownCount = { Trainer: 0, TL: 0 }; let needF = 0;
   list.forEach((h) => { const w = weakOf(h); if (w.length) needF++; w.forEach((x) => { ownCount[x.owner]++; }); });
   const mAvg = avg(list.map(mandScore).filter((x) => x != null));
@@ -71,6 +72,7 @@ export default function DashboardPage() {
           <div className="hero-stats">
             <div className="click" onClick={() => allPop("All audits in view", list)}><b>{list.length}</b><span>Audits{nsN > 0 ? ` (+${nsN} not scored)` : ""}</span></div>
             <div><b>{mAvg == null ? "-" : Math.round(mAvg) + "%"}</b><span>Mandatory statements met</span></div>
+            <div className="click" onClick={() => allPop("Audits with BOD (benefit of doubt)", bodAud)}><b>{bodTot}</b><span>BOD parameters{bodAud.length ? ` in ${bodAud.length} audit${bodAud.length === 1 ? "" : "s"}` : ""}</span></div>
             <div className="click" onClick={() => allPop("Audits needing follow-up", list.filter((h) => weakOf(h).length))}><b>{needF}</b><span>Audits needing follow-up</span></div>
             <div><b>{pending}</b><span>Follow-ups pending</span></div>
           </div>
