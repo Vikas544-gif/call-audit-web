@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { colr, rd, api, fmtDur } from "./data";
 import { parseTranscript, lineHasQuote } from "../../lib/transcript";
-import { weakParams, ownerOf, notScored } from "../../lib/defaults";
+import { weakParams, ownerOf, notScored, bodN } from "../../lib/defaults";
 import { openAuditMail, openDraftMail, emailFor, WHO } from "../../lib/mailto";
 
 export const Logo = () => (
@@ -197,13 +197,33 @@ export function Slicer({ title, opts, sel, onChange }) {
 const Unv = ({ v }) => (v === false ? <span className="tag warn1" style={{ marginLeft: 6, fontSize: 11 }}>quote not found in script</span> : null);
 // when the recording is open in this tab, a time tag plays the call from that moment
 const SeekCtx = createContext(null);
+const mkSeek = (ref, playing) => {
+  const A = () => ref.current;
+  const f = (t, end) => { const a = A(); if (!a) return; if (!a.paused && a._from === t) { a.pause(); return; } a._from = t; a._stopAt = end || null; a.currentTime = t; const p = a.play(); if (p && p.catch) p.catch(() => {}); };
+  f.stop = () => { const a = A(); if (a) { a._stopAt = null; a.pause(); } };
+  f.playing = !!playing;
+  f.from = playing && A() ? A()._from : null;
+  f.cur = A() ? A().currentTime : 0;
+  return f;
+};
+// the audio stops by itself at the end of a played script line
+const stopAtEnd = (e) => { const a = e.target; if (a._stopAt && a.currentTime >= a._stopAt) { a._stopAt = null; a.pause(); } };
+const StopBtn = () => null;
+
 const toSec = (v) => { const m = String(v || "").match(/(\d+):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const At = ({ v }) => {
   const seek = useContext(SeekCtx), t = toSec(v);
   if (!v) return null;
-  return seek && t != null
-    ? <span className="tag own" style={{ marginLeft: 6, fontSize: 11, cursor: "pointer" }} title="Play from here" onClick={() => seek(t)}>▶ {v}</span>
-    : <span className="tag own" style={{ marginLeft: 6, fontSize: 11 }}>{v}</span>;
+  if (!(seek && t != null)) return <span className="tag own" style={{ marginLeft: 6, fontSize: 11 }}>{v}</span>;
+  const on = seek.playing && seek.from === t, W = 20;
+  const pct = on ? Math.max(0, Math.min(100, ((seek.cur - t) / W) * 100)) : 0;
+  return (
+    <span className={"mini" + (on ? " on" : "")} onClick={(e) => { e.stopPropagation(); on ? seek.stop() : seek(t, t + W); }} title={on ? "Stop" : "Play this moment"}>
+      <span className="mb">{on ? "⏸" : "▶"}</span>
+      <span className="mw"><i style={{ width: pct + "%" }} /></span>
+      <span className="mt">{on ? "Stop · " : ""}{v}</span>
+    </span>
+  );
 };
 
 const mmss = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
@@ -223,7 +243,7 @@ function ScriptBox({ r, text, loading }) {
         <div>
           <div className="row"><button className="g" onClick={() => navigator.clipboard && navigator.clipboard.writeText(text)}>Copy script</button><button className="g" onClick={dl}>Download (.txt)</button><span className="muted" style={{ fontSize: 13 }}>Lines with a mistake are marked in red.</span></div>
           <div className="scr">
-            {lines.length ? lines.map((l, i) => <div key={i} className={"ln" + (lineHasQuote(l.text, quotes) ? " hit" : "") + (seek ? " pl" : "")} title={seek ? "Play from here" : undefined} onClick={seek ? () => seek(l.t) : undefined}><span className="tm">{mmss(l.t)}</span><span className={"who" + (l.who === "Agent" ? " ag" : "")}>{l.who}</span><span>{l.text}</span></div>) : <div style={{ whiteSpace: "pre-wrap" }}>{text}</div>}
+            {lines.length ? lines.map((l, i) => <div key={i} className={"ln" + (lineHasQuote(l.text, quotes) ? " hit" : "") + (seek ? " pl" : "") + (seek && seek.playing && seek.from === l.t ? " now" : "")} title={seek ? "Play this line (click again to stop)" : undefined} onClick={seek ? () => seek(l.t, lines[i + 1] ? lines[i + 1].t : null) : undefined}>{seek && seek.playing && seek.from === l.t ? <span className="atstop" onClick={(e) => { e.stopPropagation(); seek.stop(); }}>⏹ Stop</span> : <span className="tm">{seek ? "▶ " : ""}{mmss(l.t)}</span>}<span className={"who" + (l.who === "Agent" ? " ag" : "")}>{l.who}</span><span>{l.text}</span></div>) : <div style={{ whiteSpace: "pre-wrap" }}>{text}</div>}
           </div>
         </div>)}
     </div>
@@ -282,7 +302,7 @@ function CallTimeline({ r, text, audio, title, sub }) {
       {has && (
         <div className="tl-wrap">
           <div className="tl-marks">
-            {marks.map((m, i) => <button key={i} className={"tl-m" + (m.hi ? " hi" : "") + (seek ? " pl" : "")} style={{ left: pos(m.at) }} title={`${mmss(m.at)}  ${m.label}`} aria-label={`${mmss(m.at)} ${m.label}`} onClick={seek ? () => seek(m.at) : undefined} />)}
+            {marks.map((m, i) => <button key={i} className={"tl-m" + (m.hi ? " hi" : "") + (seek ? " pl" : "")} style={{ left: pos(m.at) }} title={`${mmss(m.at)}  ${m.label}`} aria-label={`${mmss(m.at)} ${m.label}`} onClick={seek ? () => seek(m.at, m.at + 20) : undefined} />)}
             {audio && audio.state === "ok" && <div className="tl-ph" style={{ left: pos(audio.pl.cur) }} />}
           </div>
           {lane("Agent", "ag")}{lane("Customer", "cu")}
@@ -307,11 +327,12 @@ function ClipPlayer({ c, i, r, text }) {
     return () => { on = false; };
   }, [c.key]);
   const rr = { ...r, mistakes: [], aiMistakes: [], flags: [], durationSec: null, openingDelay: i === 0 ? r.openingDelay : 0 };
-  const seek = st === "ok" && src ? (x) => { const a = ref.current; if (a) { a.currentTime = x; const p = a.play(); if (p && p.catch) p.catch(() => {}); } } : null;
+  const seek = st === "ok" && src ? mkSeek(ref, pl.playing) : null;
   return (
     <SeekCtx.Provider value={seek}>
+      <StopBtn seek={seek} />
       {src && <audio ref={ref} src={src} preload="metadata" style={{ display: "none" }}
-        onTimeUpdate={(e) => setPl((p) => ({ ...p, cur: e.target.currentTime }))} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
+        onTimeUpdate={(e) => { stopAtEnd(e); setPl((p) => ({ ...p, cur: e.target.currentTime })); }} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
         onPlay={() => setPl((p) => ({ ...p, playing: true }))} onPause={() => setPl((p) => ({ ...p, playing: false }))} onEnded={() => setPl((p) => ({ ...p, playing: false }))} />}
       <CallTimeline r={rr} text={text} title={`Call ${i + 1} timeline`} sub={c.name} audio={{
         state: st, pl,
@@ -396,7 +417,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
     }
     return () => { on = false; };
   }, [r.ts, script, r.transcript, r.continuation && r.continuation.at]);
-  const seekFn = audioSt === "ok" && audioSrc ? (t) => { const a = audioRef.current; if (a) { a.currentTime = t; const p = a.play(); if (p && p.catch) p.catch(() => {}); } } : null;
+  const seekFn = audioSt === "ok" && audioSrc ? mkSeek(audioRef, pl.playing) : null;
   const weak = weakParams(r, params, weakPct);
   const mine = (r.tasks || []).map((t) => ({ ...t, ...(taskMap[t.id] || {}) }));
   const mand = r.mandatory || [];
@@ -405,6 +426,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
   const err = [mail.agentErr, mail.trainerErr, mail.tlErr, mail.err].filter(Boolean);
   return (
     <SeekCtx.Provider value={seekFn}>
+    <StopBtn seek={seekFn} />
     <div>
       <div className="c" style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
         {notScored(r) ? <div className="ring"><b style={{ fontSize: 15, textAlign: "center" }}>Not scored</b></div> : <Ring p={r.total} />}
@@ -427,7 +449,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
         </div>
       </div>
       {audioSrc && <audio ref={audioRef} src={audioSrc} preload="metadata" style={{ display: "none" }}
-        onTimeUpdate={(e) => setPl((p) => ({ ...p, cur: e.target.currentTime }))} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
+        onTimeUpdate={(e) => { stopAtEnd(e); setPl((p) => ({ ...p, cur: e.target.currentTime })); }} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
         onPlay={() => setPl((p) => ({ ...p, playing: true }))} onPause={() => setPl((p) => ({ ...p, playing: false }))} onEnded={() => setPl((p) => ({ ...p, playing: false }))} />}
       {clips && (
         <div><H3 >Call recordings ({clips.length})</H3>
@@ -476,7 +498,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
         </div>}
       </div>
       <div className="c" style={{ borderLeft: "4px solid var(--bad)" }}><H3>Why the sale did / didn't happen</H3>{r.why}</div>
-      <div className="c"><H3>Parameter scores</H3>
+      <div className="c"><H3>Parameter scores{bodN(r) > 0 && <span className="tag own" style={{ marginLeft: 8, fontSize: 12 }}>BOD: {bodN(r)} of {Object.keys(r.sc).length}</span>}</H3>
         {Object.entries(r.sc).map(([k, v]) => { if (v.na) return (<div key={k}><div className="bar"><label>{k} <span className="tag own" style={{ fontSize: 10, padding: "0 6px" }}>{ownerOf(params, k)}</span></label><i /><b title={v.reason || ""}>BOD</b></div><div className="muted" style={{ fontSize: 12.5, margin: "-2px 0 6px" }}>Benefit of doubt, not scored: {v.reason}</div></div>); const p = (v.s / v.max) * 100; return (
           <div className="bar" key={k}><label>{k} <span className="tag own" style={{ fontSize: 10, padding: "0 6px" }}>{ownerOf(params, k)}</span></label><i><s style={{ width: `${p}%`, background: colr(p) }} /></i><b>{Math.round(p)}%</b></div>); })}
       </div>
@@ -522,13 +544,17 @@ export function Gate({ S, title, children }) {
   return children;
 }
 
-const NAV = [["/dashboard", "Dashboard", "◈"], ["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/history", "History", "☰"], ["/hierarchy", "Hierarchy", "⛓"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/feedback", "Feedback", "✉"], ["/archive", "Recordings archive", "⛁"], ["/settings", "Settings", "⚙"]];
+const NAVG = [
+  ["Review", [["/dashboard", "Dashboard", "◈"], ["/calls", "Audited calls", "☎"], ["/mistakes", "AI Mistakes", "⚠"], ["/followups", "Follow-ups", "✔"], ["/history", "History", "☰"]]],
+  ["People", [["/agents", "Agents", "☻"], ["/auditors", "Auditors", "✦"], ["/centres", "Centres", "⬢"], ["/hierarchy", "Hierarchy", "⛓"]]],
+  ["Manage", [["/feedback", "Feedback", "✉"], ["/archive", "Recordings archive", "⛁"], ["/settings", "Settings", "⚙"]]],
+];
 export function AdminNav({ active, S, sub }) {
   const sv = S.save || { s: "idle" };
   return (
     <header className="top">
       <div className="brand"><img src="/logo.png" alt="Infinity Smart Service" className="brandlogo" /><div><b>Sales Call Audit</b><span>{sub}</span></div></div>
-      <nav className="tabs">{NAV.map(([h, n, ic]) => <Link key={h} href={h} prefetch={true} className={active === h ? "on" : ""}><i className="ni" aria-hidden="true">{ic}</i>{n}</Link>)}<a href="/audit"><i className="ni" aria-hidden="true">↗</i>Audit page</a></nav>
+      <nav className="tabs"><a href="/audit" className="runa"><i className="ni" aria-hidden="true">＋</i>Run audits</a>{NAVG.map(([g, items]) => <div className={"nvg" + (g === "Manage" ? " end" : "")} key={g}><span className="nvl">{g}</span>{items.map(([h, n, ic]) => <Link key={h} href={h} prefetch={true} className={active === h ? "on" : ""}><i className="ni" aria-hidden="true">{ic}</i>{n}</Link>)}</div>)}</nav>
       {sv.s !== "idle" && <span className={"tag " + (sv.s === "error" ? "bad" : sv.s === "saving" ? "warn1" : "on1")} style={{ background: "var(--card)" }}>{sv.s === "saving" ? "Saving..." : sv.s === "saved" ? "Saved ✓" : "Save failed: " + sv.msg}</span>}
       <ThemePicker />
     </header>
@@ -584,8 +610,8 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
       {pop.extra}
       <div className="row" style={{ margin: "14px 0 6px" }}><h3 style={{ margin: 0, flex: 1 }}>{items.length} audit{items.length === 1 ? "" : "s"} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>click a call to open it</span></h3>{onHistory && pop.hist ? <button className="g" onClick={() => onHistory(pop.hist)}>Open in Audit history</button> : null}</div>
       {!items.length ? <div className="empty">No audits here.</div> : (
-        <div className="sc" style={{ maxHeight: 360 }}><table className="t"><thead><tr><th className="l">Date</th><th className="l">Agent</th><th className="l">Auditor</th><th className="l">Customer</th><th>Score</th><th>Result</th><th>Mistakes</th></tr></thead>
-          <tbody>{items.map((h) => <tr key={h.ts} className="rowlink" onClick={() => setSel(h)}><td className="l">{dShort(h.ts)}</td><td className="l"><b>{h.rep}</b></td><td className="l">{h.auditor || "-"}</td><td className="l">{h.customer || "-"}</td><td>{notScored(h) ? <span className="tag own">Not scored</span> : <Grade v={h.total} weak={weakPct} />}</td><td><span className={"tag " + (notScored(h) ? "own" : h.total >= passMark ? "on1" : "bad")}>{notScored(h) ? "BOD" : h.total >= passMark ? "Pass" : "Fail"}</span></td><td>{(h.mistakes || []).length}</td></tr>)}</tbody></table></div>)}
+        <div className="sc" style={{ maxHeight: 360 }}><table className="t"><thead><tr><th className="l">Date</th><th className="l">Agent</th><th className="l">Auditor</th><th className="l">Customer</th><th>Score</th><th>Result</th><th>Mistakes</th><th>BOD</th></tr></thead>
+          <tbody>{items.map((h) => <tr key={h.ts} className="rowlink" onClick={() => setSel(h)}><td className="l">{dShort(h.ts)}</td><td className="l"><b>{h.rep}</b></td><td className="l">{h.auditor || "-"}</td><td className="l">{h.customer || "-"}</td><td>{notScored(h) ? <span className="tag own">Not scored</span> : <Grade v={h.total} weak={weakPct} />}</td><td><span className={"tag " + (notScored(h) ? "own" : h.total >= passMark ? "on1" : "bad")}>{notScored(h) ? "BOD" : h.total >= passMark ? "Pass" : "Fail"}</span></td><td>{(h.mistakes || []).length}</td><td>{bodN(h)}</td></tr>)}</tbody></table></div>)}
     </Modal>
   );
                                                                                                                                                                  }

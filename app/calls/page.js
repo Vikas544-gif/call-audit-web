@@ -5,7 +5,7 @@ import { continueAudit } from "../../lib/continue";
 import { Gate, AdminNav, Modal, Detail } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf, custKey } from "../../lib/filters";
-import { weakParams, notScored } from "../../lib/defaults";
+import { weakParams, notScored, bodN } from "../../lib/defaults";
 
 const dayOf = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 const timeOf = (ts) => new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -25,6 +25,9 @@ export default function CallsPage() {
 
   const info = (h) => infoOf(amap, h);
   const taskMap = Object.fromEntries(tasks.map((t) => [t.id, t]));
+  const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
+  const tone = (h) => (notScored(h) ? "ns" : h.total >= passMark ? "ok" : h.total >= (mcfg.weakPct || 60) ? "mid" : "low");
+  const ini = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
   const weakOf = (h) => weakParams(h, params, mcfg.weakPct);
 
   // one group per customer: the calls of the same customer sit in one card
@@ -65,25 +68,52 @@ export default function CallsPage() {
   // a card for one call
   const callCard = (h, g) => {
     const mine = hist.filter((x) => x.rep === h.rep).sort((x, y) => (x.ts || 0) - (y.ts || 0));
-    const n = mine.findIndex((x) => x.ts === h.ts) + 1, i = info(h), nm = (h.mistakes || []).length, wk = weakOf(h).length;
+    const n = mine.findIndex((x) => x.ts === h.ts) + 1, i = info(h), nm = (h.mistakes || []).length, wk = weakOf(h).length, bd = bodN(h), t = tone(h);
     return (
-      <div key={h.ts} className="cd" onClick={() => setOpen({ key: g ? g.key : custKey(h), ts: h.ts })}>
-        <div className="h"><div><b>{h.customer || "Customer not named"}</b><small>{h.contactId ? "ID " + h.contactId : "No contact ID"}</small></div><span className="score" style={{ background: notScored(h) ? "#8a93a6" : colr(h.total) }}>{notScored(h) ? "Not scored" : h.total + "%"}</span></div>
-        <div className="cu">{h.rep}<span className="muted" style={{ fontWeight: 400 }}>, {i.center}, TL {i.tl || "-"}</span></div>
-        <div className="m"><span>Audit {n} of {mine.length}</span><span style={{ color: nm ? "var(--bad)" : "var(--good)" }}>{nm} mistake{nm === 1 ? "" : "s"}</span><span>{wk} weak</span><span>{h.outcome}</span>{h.naCount > 0 && <span className="tag own" title="Benefit of doubt: parameters not scored">BOD: {h.naCount}</span>}{h.incomplete && <span className="tag bad" title={h.incompleteReason || ""}>Call cut / incomplete</span>}{h.followup && <span className="tag own">Follow-up #{h.followup.n}</span>}{h.clips && h.clips.length > 1 && <span className="tag own">{h.clips.length} calls in one audit</span>}{h.cmp && h.cmp.delta != null && <span style={{ color: h.cmp.delta > 0 ? "var(--good)" : h.cmp.delta < 0 ? "var(--bad)" : "var(--mute)" }}>{h.cmp.delta > 0 ? "▲" : h.cmp.delta < 0 ? "▼" : "–"} {Math.abs(h.cmp.delta)} pts</span>}</div>
-        <small style={{ marginTop: 10, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}><span>{dayOf(h.ts)}, {timeOf(h.ts)}</span><span>{h.type}</span>{h.durationSec ? <span>{fmtDur(h.durationSec)} min</span> : null}<button className="cdx" disabled={busy} onClick={(e) => { e.stopPropagation(); askOne(h); }} aria-label="Delete this audit">Delete</button></small>
+      <div key={h.ts} className={"cd nx " + t} onClick={() => setOpen({ key: g ? g.key : custKey(h), ts: h.ts })}>
+        <div className="nx-top">
+          <span className="nx-av">{ini(h.rep)}</span>
+          <div className="nx-who"><b>{h.rep}</b><small>{h.customer || "Customer not named"}{h.contactId ? " · ID " + h.contactId : ""}</small><em className="nx-role">{i.center} · TL {i.tl || "-"}</em></div>
+          <div className="nx-sc"><b>{t === "ns" ? "N/S" : h.total + "%"}</b><i>{t === "ns" ? "Not scored" : t === "ok" ? "Pass" : "Fail"}</i></div>
+        </div>
+        <div className="nx-box">
+          <div className="r"><b>{nm}</b><span>Mistakes</span></div>
+          <div className="a"><b>{wk}</b><span>Weak</span></div>
+          <div className={"p" + (bd ? " on" : "")} title="Benefit of doubt: parameters the agent had no fair chance on, not scored"><b>{bd}</b><span>BOD</span></div>
+        </div>
+        <div className="nx-pr"><span>Score</span><b>{t === "ns" ? "not scored" : h.total + "% (pass " + passMark + "%)"}</b></div>
+        {t !== "ns" ? <div className="nx-bar"><s style={{ width: Math.min(100, Math.max(0, h.total)) + "%" }} /><u style={{ left: passMark + "%" }} /></div> : <div className="nx-bar"><s style={{ width: 0 }} /></div>}
+        <div className="nx-chips">
+          <span className="k">Audit {n}/{mine.length}</span>
+          <span className="k dur" title="Call length">⏱ {h.durationSec ? fmtDur(h.durationSec) + " min" : "length n/a"}</span>
+          {h.type ? <span className="k">{h.type}</span> : null}
+          {h.outcome ? <span className={"k " + (h.outcome === "Likely Sale" ? "g" : h.outcome === "Lost" ? "r" : "a")}>{h.outcome}</span> : null}
+          {h.incomplete && <span className="k r" title={h.incompleteReason || ""}>Call cut</span>}
+          {h.followup && <span className="k p">Follow-up #{h.followup.n}</span>}
+          {h.clips && h.clips.length > 1 && <span className="k p">{h.clips.length} calls</span>}
+          {h.cmp && h.cmp.delta != null && h.cmp.delta !== 0 && <span className={"k " + (h.cmp.delta > 0 ? "g" : "r")}>{h.cmp.delta > 0 ? "▲" : "▼"} {Math.abs(h.cmp.delta)} pts</span>}
+        </div>
+        <div className="nx-ft"><span>{dayOf(h.ts)}, {timeOf(h.ts)}</span><span className="nx-open">Open ›</span><button className="cdx" disabled={busy} onClick={(e) => { e.stopPropagation(); askOne(h); }} aria-label="Delete this audit" title="Delete this audit">🗑</button></div>
       </div>);
   };
   // a card for a customer with 2 or more audited calls
   const groupCard = (g) => {
-    const L = g.latest, nm = g.calls.reduce((x, c) => x + (c.mistakes || []).length, 0);
+    const L = g.latest, nm = g.calls.reduce((x, c) => x + (c.mistakes || []).length, 0), bd = g.calls.reduce((x, c) => x + bodN(c), 0), t = tone(L);
+    const sc = g.calls.filter((c) => !notScored(c)), av = sc.length ? Math.round(avg(sc.map((c) => c.total))) : null;
     return (
-      <div key={g.key} className="cd grp" onClick={() => setOpen({ key: g.key, ts: L.ts })}>
-        <div className="h"><div><b>{L.customer || "Customer not named"}</b><small>{L.contactId ? "ID " + L.contactId : "No contact ID"}</small></div><span className="score" style={{ background: notScored(L) ? "#8a93a6" : colr(L.total) }} title="Latest call">{notScored(L) ? "Not scored" : L.total + "%"}</span></div>
-        <div className="cu">{g.reps.join(", ")}<span className="muted" style={{ fontWeight: 400 }}>, {info(L).center}</span></div>
-        <div className="m"><span style={{ background: "var(--accent)", color: "#fff" }}>{g.calls.length} audits</span><span>avg {g.calls.some((c) => !notScored(c)) ? Math.round(avg(g.calls.filter((c) => !notScored(c)).map((c) => c.total))) + "%" : "not scored"}</span>{g.calls.some((c) => c.durationSec) ? <span>{fmtDur(g.calls.reduce((x, c) => x + (c.durationSec || 0), 0))} min in total</span> : null}<span style={{ color: nm ? "var(--bad)" : "var(--good)" }}>{nm} mistake{nm === 1 ? "" : "s"}</span></div>
-        <div className="strip" aria-label="Score of each call, oldest first">{g.calls.map((c, i) => <i key={c.ts} style={{ background: notScored(c) ? "#8a93a6" : colr(c.total) }} title={notScored(c) ? `Call ${i + 1}: not scored (BOD) on ${dayOf(c.ts)}` : `Call ${i + 1}: ${c.total}% on ${dayOf(c.ts)}`}>{notScored(c) ? "BOD" : c.total}</i>)}</div>
-        <small style={{ marginTop: 10, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}><span>{dayOf(g.calls[0].ts)} to {dayOf(L.ts)}</span><button className="cdx" disabled={busy} onClick={(e) => { e.stopPropagation(); askGroup(g); }} aria-label={`Delete all ${g.calls.length} audits`}>Delete all</button></small>
+      <div key={g.key} className={"cd nx grp " + t} onClick={() => setOpen({ key: g.key, ts: L.ts })}>
+        <div className="nx-top">
+          <div className="nx-who"><b>{L.customer || "Customer not named"}</b><small>{L.contactId ? "ID " + L.contactId : "No contact ID"}</small></div>
+          <div className="nx-sc" title="Latest call"><b>{t === "ns" ? "N/S" : L.total + "%"}</b><i>Latest{av != null ? " · avg " + av + "%" : ""}</i></div>
+        </div>
+        <div className="nx-ag"><span className="nx-av">{ini(g.reps[0])}</span><div><b>{g.reps.join(", ")}</b><small>{info(L).center}</small></div><span className="nx-out p">{g.calls.length} audits</span></div>
+        <div className="nx-strip" aria-label="Score of each call, oldest first">{g.calls.map((c, i) => <i key={c.ts} className={tone(c)} title={notScored(c) ? `Call ${i + 1}: not scored (BOD) on ${dayOf(c.ts)}` : `Call ${i + 1}: ${c.total}% on ${dayOf(c.ts)}`}>{notScored(c) ? "BOD" : c.total}</i>)}</div>
+        <div className="nx-chips">
+          <span className={"k " + (nm ? "r" : "g")}>{nm} mistake{nm === 1 ? "" : "s"}</span>
+          <span className={"k bod" + (bd ? " on" : "")} title="Benefit of doubt parameters across these audits">BOD {bd}</span>
+          {g.calls.some((c) => c.durationSec) ? <span className="k">{fmtDur(g.calls.reduce((x, c) => x + (c.durationSec || 0), 0))} min total</span> : null}
+        </div>
+        <div className="nx-ft"><span>{dayOf(g.calls[0].ts)} to {dayOf(L.ts)}</span><span className="nx-open">Open ›</span><button className="cdx" disabled={busy} onClick={(e) => { e.stopPropagation(); askGroup(g); }} aria-label={`Delete all ${g.calls.length} audits`} title="Delete all audits of this customer">🗑 all</button></div>
       </div>);
   };
 
@@ -91,7 +121,7 @@ export default function CallsPage() {
   const agents = uniq(scoredList.map((h) => h.rep)).map((name) => {
     const au = scoredList.filter((h) => h.rep === name).sort((a, b) => b.ts - a.ts), i = info(au[0]), wk = {};
     au.forEach((h) => weakOf(h).forEach((w) => { wk[w.label] = (wk[w.label] || 0) + 1; }));
-    return { name, center: i.center, tl: i.tl, n: au.length, avg: Math.round(avg(au.map((h) => h.total))), last: au[0].total, delta: au[1] ? au[0].total - au[1].total : null, top: Object.entries(wk).sort((a, b) => b[1] - a[1]).slice(0, 3), lastTs: au[0].ts };
+    return { name, center: i.center, tl: i.tl, n: au.length, avg: Math.round(avg(au.map((h) => h.total))), last: au[0].total, bod: hist.filter((h) => h.rep === name).reduce((x, h) => x + bodN(h), 0), delta: au[1] ? au[0].total - au[1].total : null, top: Object.entries(wk).sort((a, b) => b[1] - a[1]).slice(0, 3), lastTs: au[0].ts };
   }).sort((a, b) => b.lastTs - a.lastTs);
 
   const og = open ? groups.find((g) => g.key === open.key) : null;
@@ -119,10 +149,10 @@ export default function CallsPage() {
                 <div key={a.name} className="ag" style={{ cursor: "pointer" }} onClick={() => { F.apply({ fa: [a.name] }); setView("cust"); }}>
                   <div className="row" style={{ marginBottom: 4 }}><div style={{ flex: 1 }}><h4>{a.name}</h4><small>{a.center}, TL {a.tl || "-"}</small></div><span className="score" style={{ background: colr(a.avg) }}>{a.avg}%</span></div>
                   <div className="m row" style={{ gap: 6, fontSize: 12, marginBottom: 6 }}>
-                    <span className="tag own">{a.n} audit{a.n === 1 ? "" : "s"}</span><span className="tag own">Last {a.last}%</span>
+                    <span className="tag own">{a.n} audit{a.n === 1 ? "" : "s"}</span><span className="tag own">Last {a.last}%</span><span className="tag own" title="Benefit of doubt parameters">BOD {a.bod}</span>
                     {a.delta != null && <span className={"tag " + (a.delta > 0 ? "on1" : a.delta < 0 ? "bad" : "off1")}>{a.delta > 0 ? "▲" : a.delta < 0 ? "▼" : "–"} {Math.abs(a.delta)} pts</span>}
                   </div>
-                  <small>{a.top.length ? "Often weak: " + a.top.map(([l, n]) => `${l} (${n})`).join(", ") : "No weak parameters"}</small>
+                  <small style={{ display: "flex", alignItems: "center" }}><span style={{ flex: 1 }}>{a.top.length ? "Often weak: " + a.top.map(([l, n]) => `${l} (${n})`).join(", ") : "No weak parameters"}</span><span className="nx-open">Open ›</span></small>
                 </div>))}
             </div>
           </div>
