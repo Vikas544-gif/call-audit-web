@@ -199,10 +199,21 @@ const Unv = ({ v }) => (v === false ? <span className="tag warn1" style={{ margi
 const SeekCtx = createContext(null);
 const mkSeek = (ref, playing) => {
   const A = () => ref.current;
-  const f = (t, end) => { const a = A(); if (!a) return; if (!a.paused && a._from === t) { a.pause(); return; } a._from = t; a._stopAt = end || null; a.currentTime = t; const p = a.play(); if (p && p.catch) p.catch(() => {}); };
+  const f = (t, end) => {
+    const a = A(); if (!a) return;
+    if (a._from === t) {
+      // playing this chip: pause where it is
+      if (!a.paused) { a.pause(); return; }
+      // paused inside this chip's window: resume from the same spot
+      if (a.currentTime > t && (end == null || a.currentTime < end)) { a._stopAt = end || null; const p = a.play(); if (p && p.catch) p.catch(() => {}); return; }
+    }
+    a._from = t; a._stopAt = end || null; a.currentTime = t; const p = a.play(); if (p && p.catch) p.catch(() => {});
+  };
   f.stop = () => { const a = A(); if (a) { a._stopAt = null; a.pause(); } };
+  // jump inside the current chip's window without restarting (scrub forward/back)
+  f.nudge = (to) => { const a = A(); if (!a) return; a.currentTime = Math.max(0, to); };
   f.playing = !!playing;
-  f.from = playing && A() ? A()._from : null;
+  f.from = A() && A()._from != null ? A()._from : null;
   f.cur = A() ? A().currentTime : 0;
   return f;
 };
@@ -215,13 +226,18 @@ const At = ({ v }) => {
   const seek = useContext(SeekCtx), t = toSec(v);
   if (!v) return null;
   if (!(seek && t != null)) return <span className="tag own" style={{ marginLeft: 6, fontSize: 11 }}>{v}</span>;
-  const on = seek.playing && seek.from === t, W = 20;
-  const pct = on ? Math.max(0, Math.min(100, ((seek.cur - t) / W) * 100)) : 0;
+  const W = 20, act = seek.from === t, on = act && seek.playing;
+  const pct = act ? Math.max(0, Math.min(100, ((seek.cur - t) / W) * 100)) : 0;
+  const scrub = (e) => {
+    e.stopPropagation();
+    const rc = e.currentTarget.getBoundingClientRect();
+    if (rc.width) seek.nudge(t + Math.max(0, Math.min(1, (e.clientX - rc.left) / rc.width)) * W);
+  };
   return (
-    <span className={"mini" + (on ? " on" : "")} onClick={(e) => { e.stopPropagation(); on ? seek.stop() : seek(t, t + W); }} title={on ? "Stop" : "Play this moment"}>
+    <span className={"mini" + (act ? " on" : "")} onClick={(e) => { e.stopPropagation(); seek(t, t + W); }} title={on ? "Pause (bar pe click karke aage/peeche ja sakte ho)" : act ? "Resume wahi se jahan roka tha (bar pe click karke aage/peeche)" : "Play this moment"}>
       <span className="mb">{on ? "⏸" : "▶"}</span>
-      <span className="mw"><i style={{ width: pct + "%" }} /></span>
-      <span className="mt">{on ? "Stop · " : ""}{v}</span>
+      {act && <span className="mw" onClick={scrub}><i style={{ width: pct + "%" }} /></span>}
+      <span className="mt">{act ? mmss(Math.max(t, Math.min(t + W, seek.cur))) + " / " + mmss(t + W) : v}</span>
     </span>
   );
 };
@@ -332,7 +348,7 @@ function ClipPlayer({ c, i, r, text }) {
     <SeekCtx.Provider value={seek}>
       <StopBtn seek={seek} />
       {src && <audio ref={ref} src={src} preload="metadata" style={{ display: "none" }}
-        onTimeUpdate={(e) => { stopAtEnd(e); setPl((p) => ({ ...p, cur: e.target.currentTime })); }} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
+        onTimeUpdate={(e) => { stopAtEnd(e); setPl((p) => ({ ...p, cur: e.target.currentTime })); }} onSeeked={(e) => setPl((p) => ({ ...p, cur: e.target.currentTime }))} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
         onPlay={() => setPl((p) => ({ ...p, playing: true }))} onPause={() => setPl((p) => ({ ...p, playing: false }))} onEnded={() => setPl((p) => ({ ...p, playing: false }))} />}
       <CallTimeline r={rr} text={text} title={`Call ${i + 1} timeline`} sub={c.name} audio={{
         state: st, pl,
@@ -449,7 +465,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
         </div>
       </div>
       {audioSrc && <audio ref={audioRef} src={audioSrc} preload="metadata" style={{ display: "none" }}
-        onTimeUpdate={(e) => { stopAtEnd(e); setPl((p) => ({ ...p, cur: e.target.currentTime })); }} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
+        onTimeUpdate={(e) => { stopAtEnd(e); setPl((p) => ({ ...p, cur: e.target.currentTime })); }} onSeeked={(e) => setPl((p) => ({ ...p, cur: e.target.currentTime }))} onLoadedMetadata={(e) => setPl((p) => ({ ...p, dur: e.target.duration || 0 }))}
         onPlay={() => setPl((p) => ({ ...p, playing: true }))} onPause={() => setPl((p) => ({ ...p, playing: false }))} onEnded={() => setPl((p) => ({ ...p, playing: false }))} />}
       {clips && (
         <div><H3 >Call recordings ({clips.length})</H3>
@@ -615,4 +631,3 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
     </Modal>
   );
                                                                                                                                                                  }
-
