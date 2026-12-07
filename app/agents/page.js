@@ -28,8 +28,11 @@ export default function AgentsPage() {
     const i = infoOf(amap, au[au.length - 1]);
     const pass = au.filter((h) => h.total >= passMark).length;
     const lastTwo = au.slice(-2);
+    const objT = au.reduce((x, h) => x + (h.objections || []).length, 0);
+    const objH = au.reduce((x, h) => x + (h.objections || []).filter((o) => o && o.handled).length, 0);
     return {
       a, info: i, lastAudit: au[au.length - 1], center: i.center, tl: i.tl, active: i.active, n: au.length,
+      objT, objPct: objT ? Math.round((objH / objT) * 100) : null,
       avg: rd(avg(au.map((h) => h.total)) || 0),
       pass, fail: au.length - pass,
       best: Math.max(...au.map((h) => h.total)),
@@ -37,12 +40,12 @@ export default function AgentsPage() {
       last: au[au.length - 1].ts,
       spark: au.slice(-8).map((h) => ({ label: dayOf(h.ts), v: h.total })),
     };
-  }).sort((x, y) => y.avg - x.avg);
+  }).sort((x, y) => ((y.avg >= passMark) - (x.avg >= passMark)) || y.avg - x.avg);
 
   const teamAvg = list.length ? rd(avg(list.map((h) => h.total))) : 0;
   const totPass = rows.reduce((x, r) => x + r.pass, 0);
   const improved = rows.filter((r) => r.delta != null && r.delta > 0).sort((a, b) => b.delta - a.delta);
-  const top5 = rows.slice(0, 5).map((r) => ({ label: r.a, v: Math.round(r.avg) }));
+  const top5 = rows.filter((r) => r.avg >= passMark).slice(0, 5).map((r) => ({ label: r.a, v: Math.round(r.avg) }));
   const bottom5 = [...rows].sort((a, b) => a.avg - b.avg).slice(0, 5).map((r) => ({ label: r.a, v: Math.round(r.avg) }));
 
   const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/history"; };
@@ -65,17 +68,17 @@ export default function AgentsPage() {
         </div>
 
         <div className="cols">
-          <div className="c"><h3>Top 5 agents</h3><HBars data={top5} onPick={(d) => agentPop(d.label)} /></div>
+          <div className="c"><h3>Top 5 agents <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>(only {passMark}%+ scorers get a position)</span></h3>{top5.length ? <HBars data={top5} onPick={(d) => agentPop(d.label)} /> : <div className="empty">No one has scored above {passMark}% yet.</div>}</div>
           <div className="c"><h3>Needs attention (bottom 5)</h3><HBars data={bottom5} onPick={(d) => agentPop(d.label)} /></div>
         </div>
 
         <div className="c" style={{ marginTop: 16 }}>
           <h3>All agents <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>click a row to see every call of that agent</span></h3>
           {!rows.length ? <div className="empty">No audits match these filters.</div> : (
-            <div className="sc"><table className="t"><thead><tr><th>#</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">TL</th><th>Audits</th><th>Avg score</th><th>Best</th><th>Pass</th><th>Fail</th><th>Pass rate</th><th>Last audit</th><th>Change</th><th>Recent scores</th><th className="noprint">Mail</th></tr></thead>
+            <div className="sc"><table className="t"><thead><tr><th>#</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">TL</th><th>Audits</th><th>Avg score</th><th>Best</th><th>Pass</th><th>Fail</th><th>Pass rate</th><th title="Share of the customer objections this agent handled">Objections handled</th><th>Last audit</th><th>Change</th><th>Recent scores</th><th className="noprint">Mail</th></tr></thead>
               <tbody>{rows.map((r, i) => (
                 <tr key={r.a} className="rowlink" onClick={() => agentPop(r.a)}>
-                  <td>{i + 1}</td>
+                  <td>{r.avg >= passMark ? i + 1 : <span className="muted" title={"Below the " + passMark + "% pass mark: no position"}>-</span>}</td>
                   <td className="l"><b>{r.a}</b> {!r.active && <span className="tag off1" style={{ marginLeft: 6, fontSize: 11 }}>Inactive</span>}</td>
                   <td className="l">{r.center}</td>
                   <td className="l">{r.tl || "-"}</td>
@@ -85,6 +88,7 @@ export default function AgentsPage() {
                   <td><span className="tag on1">{r.pass}</span></td>
                   <td><span className="tag bad">{r.fail}</span></td>
                   <td><PassPill pass={r.pass} fail={r.fail} /></td>
+                  <td>{r.objPct == null ? <span className="muted">-</span> : <span style={{ fontWeight: 600, color: r.objPct >= 60 ? "var(--good)" : "var(--bad)" }}>{r.objPct}%</span>} <span className="muted" style={{ fontSize: 11 }}>{r.objT ? `(${r.objT})` : ""}</span></td>
                   <td>{dayOf(r.last)}</td>
                   <td>{r.delta == null ? <span className="muted">-</span> : <span style={{ color: r.delta > 0 ? "var(--good)" : r.delta < 0 ? "var(--bad)" : "var(--mute)", fontWeight: 600 }}>{r.delta > 0 ? "▲" : r.delta < 0 ? "▼" : "–"} {Math.abs(r.delta)}</span>}</td>
                   <td><Spark data={r.spark} weak={weak} /></td>

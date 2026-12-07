@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, mandScore, pct, TENURES } from "../components/data";
+import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, pct, TENURES } from "../components/data";
 import { Gate, AdminNav, Combo, MixBar, Drill, Modal } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
@@ -32,12 +32,22 @@ export default function DashboardPage() {
   const by = (key, cmp) => { const g = {}; list.forEach((h) => { const k = key(h) || "-"; (g[k] = g[k] || []).push(h); }); return Object.keys(g).map((k) => ({ label: k, n: g[k].length, avg: rd(avg(g[k].map((h) => h.total))), t: Math.min(...g[k].map((h) => h.ts || 0)) })).sort(cmp || ((a, b) => a.label.localeCompare(b.label))); };
   const ti = (l) => { const i = TENURES.indexOf(l); return i < 0 ? 99 : i; };
   const wkData = by((h) => wkLbl(h.ts), (a, b) => a.t - b.t), tlData = by((h) => info(h).tl), tnData = by((h) => info(h).tenure, (a, b) => ti(a.label) - ti(b.label));
-  const stData = by((h) => h.cstatus), ctData = by((h) => h.type), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
+  const stData = by((h) => h.cstatus), ctData = by((h) => h.type), srcData = by((h) => h.src || "Not marked"), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
+  const objMap = {};
+  list.forEach((h) => (h.objections || []).forEach((o) => {
+    const k = String((o && (o.catalog || o.objection)) || "").trim();
+    if (!k) return;
+    const e = objMap[k] = objMap[k] || { n: 0, agents: {} };
+    e.n++;
+    const a = h.rep || "-";
+    const g = e.agents[a] = e.agents[a] || { n: 0, h: 0 };
+    g.n++; if (o.handled) g.h++;
+  }));
+  const objData = Object.entries(objMap).sort((a, b) => b[1].n - a[1].n).slice(0, 12).map(([label, e]) => ({ label, n: e.n, agents: Object.entries(e.agents).map(([a, g]) => ({ a, n: g.n, h: g.h, pct: g.n ? Math.round((g.h / g.n) * 100) : 0 })).sort((x, y) => y.n - x.n || x.a.localeCompare(y.a)) }));
   const pw = params.map((p) => { const a = list.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? Math.round(avg(a)) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
   const bodTot = list.reduce((x, h) => x + bodN(h), 0), bodAud = list.filter((h) => bodN(h) > 0);
   const ownCount = { Trainer: 0, TL: 0 }; let needF = 0;
   list.forEach((h) => { const w = weakOf(h); if (w.length) needF++; w.forEach((x) => { ownCount[x.owner]++; }); });
-  const mAvg = avg(list.map(mandScore).filter((x) => x != null));
   const listTs = new Set(list.map((h) => h.ts));
   const lt = tasks.filter((t) => listTs.has(t.auditTs));
   const pending = lt.filter((t) => t.status !== "Submitted").length;
@@ -46,7 +56,7 @@ export default function DashboardPage() {
   const board = uniq(rows.map((r) => r.center)).map((c) => ({ center: c, tls: uniq(rows.filter((r) => r.center === c).map((r) => r.tl)).map((t) => ({ tl: t, agents: rows.filter((r) => r.center === c && r.tl === t).sort((a, b) => a.tot - b.tot) })) }));
   const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/calls"; };
   const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
-  const [pop, setPop] = useState(null), [ad, setAd] = useState(null);
+  const [pop, setPop] = useState(null), [ad, setAd] = useState(null), [objX, setObjX] = useState(null);
   const dayT = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + ", " + new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   const openCall = (h) => { F.apply({ fa: [h.rep] }); window.location.href = "/calls?ts=" + h.ts; };
   // one agent: the last call and, for every parameter, how it scored on that call against the agent's average
@@ -82,7 +92,6 @@ export default function DashboardPage() {
           </div>
           <div className="hero-stats">
             <div className="click" onClick={() => allPop("All audits in view", list)}><b>{list.length}</b><span>Audits{nsN > 0 ? ` (+${nsN} not scored)` : ""}</span></div>
-            <div><b>{mAvg == null ? "-" : Math.round(mAvg) + "%"}</b><span>Mandatory statements met</span></div>
             <div className="click" onClick={() => allPop("Audits with BOD (benefit of doubt)", bodAud)}><b>{bodTot}</b><span>BOD parameters{bodAud.length ? ` in ${bodAud.length} audit${bodAud.length === 1 ? "" : "s"}` : ""}</span></div>
             <div className="click" onClick={() => allPop("Audits needing follow-up", list.filter((h) => weakOf(h).length))}><b>{needF}</b><span>Audits needing follow-up</span></div>
             <div><b>{pending}</b><span>Follow-ups pending</span></div>
@@ -130,8 +139,10 @@ export default function DashboardPage() {
 
         <div className="gr4">
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Call types</h4><MixBar data={ctData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Call source (Mobile / Equeconnect)</h4><MixBar data={srcData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Strategy used</h4><MixBar data={sgData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Change since the last call</h4><MixBar data={imData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop("Calls with objections", list.filter((h) => (h.objections || []).length)); }}><h4>Client objections - most asked</h4>{objData.length ? <div>{objData.map((d) => <div key={d.label}><div className="hb click" role="button" title="Tap to see how each agent answered this objection" onClick={(e) => { e.stopPropagation(); setObjX(objX === d.label ? null : d.label); }}><label title={d.label}>{d.label}</label><i><s style={{ width: `${Math.round((d.n / objData[0].n) * 100)}%` }} /></i><b>{d.n}</b><span style={{ marginLeft: 6, fontSize: 11, opacity: 0.6 }}>{objX === d.label ? "\u25B2" : "\u25BC"}</span></div>{objX === d.label && <div style={{ margin: "2px 0 8px 10px", fontSize: 12 }}>{d.agents.map((g) => <div key={g.a} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.a}</span><b>{g.pct}% answered ({g.h}/{g.n})</b></div>)}</div>}</div>)}</div> : <div className="empty">No objections captured yet. New audits tag them from the catalog.</div>}</div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Follow-up status</h4><MixBar data={[{ label: "Done", n: lt.length - pending }, { label: "Pending", n: pending }].filter((x) => x.n)} /></div>
         </div>
 
@@ -145,7 +156,7 @@ export default function DashboardPage() {
           <div className="row">
             <h3 style={{ margin: 0, flex: 1 }}>Agent-wise report <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>(all scores in %). Click an agent row to see the last call and each parameter.</span></h3>
             <button className="g" disabled={!rows.length} onClick={() => dl("agent-report.csv", [["Center", "TL Name", "Agent Name", "Status", "Audit Count", ...params.map((p) => p.label + " %"), "Total %"], ...rows.map((r) => [r.center, r.tl, r.a, r.active ? "Active" : "Inactive", r.n, ...r.cells.map((c) => (c == null ? "" : Math.round(c * 100))), r.tot])])}>Report Download (Excel)</button>
-            <button className="g" disabled={!list.length} onClick={() => dl("audit-wise-report.csv", [["Date", "Auditor", "Center", "TL Name", "Agent Name", "Customer", "Contact ID", "File", "Call length (min)", "Call Type", "Outcome", "Total %", ...params.map((p) => p.label + " %"), "Why"], ...list.map((h) => { const i = info(h); return [h.date, h.auditor || "-", i.center, i.tl, h.rep, h.customer, h.contactId, h.file, h.durationSec ? Math.round(h.durationSec / 6) / 10 : "", h.type, h.outcome, h.total, ...params.map((p) => (h.sc[p.label] && h.sc[p.label].max ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : h.sc[p.label] && h.sc[p.label].na ? "BOD" : "")), h.why]; })])}>Audit-wise Download</button>
+            <button className="g" disabled={!list.length} onClick={() => dl("audit-wise-report.csv", [["Date", "Auditor", "Center", "TL Name", "Agent Name", "Customer", "Contact ID", "File", "Call length (min)", "Call Type", "Call Source", "Outcome", "Total %", ...params.map((p) => p.label + " %"), "Why"], ...list.map((h) => { const i = info(h); return [h.date, h.auditor || "-", i.center, i.tl, h.rep, h.customer, h.contactId, h.file, h.durationSec ? Math.round(h.durationSec / 6) / 10 : "", h.type, h.src || "", h.outcome, h.total, ...params.map((p) => (h.sc[p.label] && h.sc[p.label].max ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : h.sc[p.label] && h.sc[p.label].na ? "BOD" : "")), h.why]; })])}>Audit-wise Download</button>
             <button className="g" onClick={() => window.print()}>Print / PDF</button>
           </div>
           {!rows.length ? <div className="empty">No audits match these filters. Run an audit on the Audit page or clear the filters.</div> : (

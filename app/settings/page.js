@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { useStore, dl, TENURES } from "../components/data";
 import { Gate, AdminNav } from "../components/ui";
 import OrgSettings from "../components/OrgSettings";
-import { DEFAULT_PARAMS, DEFAULT_MAND } from "../../lib/defaults";
+import { DEFAULT_PARAMS, DEFAULT_OBJS } from "../../lib/defaults";
 import { parseMapping } from "../../lib/mapping";
 import { norm, uniqClean } from "../../lib/filters";
 
@@ -183,10 +183,10 @@ export default function SettingsPage() {
         </div>
 
         <div className="c">
-          <H3>Mandatory statements</H3>
-          <p className="muted" style={{ marginTop: 0 }}>One per line. Each one is checked yes / partial / no on every call.</p>
-          <textarea style={{ width: "100%", minHeight: 150, fontFamily: "ui-monospace,monospace", fontSize: 13 }} value={mcfg.mand} onChange={(e) => S.saveCfg({ ...mcfg, mand: e.target.value })} />
-          <div className="row"><button className="g" onClick={() => S.saveCfg({ ...mcfg, mand: DEFAULT_MAND }, true)}>Reset to default</button></div>
+          <H3>Objections catalog</H3>
+          <p className="muted" style={{ marginTop: 0 }}>One per line. The known client objections. On every audit the AI checks the call for these (in any words, Hindi, English or Hinglish) and captures them in the Objections section with the matching catalog line.</p>
+          <textarea style={{ width: "100%", minHeight: 200, fontFamily: "ui-monospace,monospace", fontSize: 13 }} value={mcfg.objs == null ? DEFAULT_OBJS : mcfg.objs} onChange={(e) => S.saveCfg({ ...mcfg, objs: e.target.value })} />
+          <div className="row"><button className="g" onClick={() => S.saveCfg({ ...mcfg, objs: DEFAULT_OBJS }, true)}>Reset to default</button></div>
         </div>
 
         <div className="c">

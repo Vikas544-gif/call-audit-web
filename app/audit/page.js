@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
-import { useStore, api, getPass, nextTs, colr, fmtDur, CTYPES, STRATS, STATUSES } from "../components/data";
+import { useStore, api, getPass, nextTs, colr, fmtDur, CTYPES, SRCS, STRATS, STATUSES } from "../components/data";
 import { Lock, Setup, Logo, ThemePicker, Modal, Detail, Skl } from "../components/ui";
 import { mandList, weakParams } from "../../lib/defaults";
 import { composeAudit } from "../../lib/compose";
@@ -19,7 +19,7 @@ export default function AuditPage() {
   const S = useStore("audit");
   const [agent, setAgent] = useState(""), [customer, setCustomer] = useState(""), [contactId, setContactId] = useState("");
   const [auditor, setAuditor] = useState("");
-  const [callType, setCallType] = useState(CTYPES[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto"), [dropped, setDropped] = useState(false), [dropNote, setDropNote] = useState("");
+  const [callType, setCallType] = useState(CTYPES[0]), [src, setSrc] = useState(SRCS[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto"), [dropped, setDropped] = useState(false), [dropNote, setDropNote] = useState("");
   const [files, setFiles] = useState([]), [fileKey, setFileKey] = useState(0), [jobs, setJobs] = useState([]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [combine, setCombine] = useState(true);
   const [mine, setMine] = useState([]), [cur, setCur] = useState(null), [drag, setDrag] = useState(false);
@@ -63,22 +63,22 @@ export default function AuditPage() {
     const st = await api("/api/transcribe", { method: "POST", body: JSON.stringify({ url: blob.url }) });
     const sj = await safeJson(st);
     if (!st.ok) throw new Error(sj.error || "Could not start the transcription");
-    let transcript = null, kept = false;
+    let transcript = null, kept = false, talk = null;
     for (let i = 0; i < 700 && !transcript; i++) {
       await sleep(i < 5 ? 1000 : i < 25 ? 2000 : 3000); // quick at first, then calmer (fewer server calls on long calls)
       const pr = await api("/api/transcribe?id=" + encodeURIComponent(sj.id));
       const pj = await safeJson(pr);
       if (!pr.ok) throw new Error(pj.error || "Transcription failed");
       if (pj.status === "error") throw new Error(pj.error || "Transcription failed");
-      if (pj.status === "completed") { transcript = pj.transcript; kept = !!pj.kept; } else setJob(id, { msg: `Transcribing... ${el()}` });
+      if (pj.status === "completed") { transcript = pj.transcript; kept = !!pj.kept; talk = pj.talk || null; } else setJob(id, { msg: `Transcribing... ${el()}` });
     }
     if (!transcript) throw new Error("Transcription is taking too long");
-    return { transcript, sj, kept };
+    return { transcript, sj, kept, talk };
   };
 
   // ask the AI once, until the scoring job is done
   const scoreText = async (text, meta, params, mcfg, extra) => {
-    const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript: text, callType: meta.callType, params, mand: mandList(mcfg.mand), customer: meta.customer, contactId: meta.contactId, dropped: !!meta.dropped, dropNote: meta.dropNote || "", durationSec: meta.durationSec || 0, ...extra }) });
+    const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript: text, callType: meta.callType, params, objs: mandList(mcfg.objs), customer: meta.customer, contactId: meta.contactId, dropped: !!meta.dropped, dropNote: meta.dropNote || "", durationSec: meta.durationSec || 0, ...extra }) });
     const started = await safeJson(res);
     if (!res.ok) throw new Error(started.error || "Audit failed");
     // scoring runs as a small job so long calls never hit the server time limit - we ask until it is done
@@ -98,10 +98,10 @@ export default function AuditPage() {
     const meta = { ...meta0, durationSec: dur[fkey(f)] > 0 ? Math.round(dur[fkey(f)]) : null };
     const t0 = Date.now(), el = () => Math.round((Date.now() - t0) / 1000) + "s";
     try {
-      const { transcript, sj, kept } = await transcribeOne(f, id, el);
+      const { transcript, sj, kept, talk } = await transcribeOne(f, id, el);
       setJob(id, { msg: `Scoring... ${el()}` });
       const j = await scoreText(transcript, meta, params, mcfg);
-      const r = composeAudit({ res: j.result, ag: agt, file: f.name, meta, params, mcfg, transcript: j.transcript, ts: nextTs(), date: new Date().toLocaleString("en-GB") });
+      const r = composeAudit({ res: j.result, ag: agt, file: f.name, meta: { ...meta, talk }, params, mcfg, transcript: j.transcript, ts: nextTs(), date: new Date().toLocaleString("en-GB") });
       setJob(id, { msg: "Saving..." });
       const sr = await api("/api/store", { method: "POST", body: JSON.stringify({ action: "audit", audit: r, transcript: j.transcript, audioId: kept ? sj.id : undefined }) });
       const sv = await safeJson(sr);
@@ -142,7 +142,8 @@ export default function AuditPage() {
       setJob(scoreRow.id, { msg: `Scoring all ${n} calls together... ${el()}` });
       const j = await scoreText(text, meta0, params, mcfg, { combined: { count: n, files: names } });
       const dsum = list.reduce((x, f) => x + (dur[fkey(f)] > 0 ? Math.round(dur[fkey(f)]) : 0), 0);
-      const meta = { ...meta0, durationSec: dsum || null, continued: !!meta0.dropped };
+      const talk = {}; parts.forEach((pp) => { if (pp && pp.talk) Object.entries(pp.talk).forEach(([k, v]) => { talk[k] = (talk[k] || 0) + v; }); });
+      const meta = { ...meta0, durationSec: dsum || null, continued: !!meta0.dropped, talk: Object.keys(talk).length ? talk : null };
       const r = composeAudit({ res: j.result, ag: agt, file: `${n} calls combined`, meta, params, mcfg, transcript: j.transcript, ts: nextTs(), date: new Date().toLocaleString("en-GB") });
       const audioIds = [];
       r.clips = [];
@@ -175,7 +176,7 @@ export default function AuditPage() {
     if (aud !== auditor.trim()) setAuditor(aud);
     try { localStorage.setItem("caaud", aud); } catch {}
     if (!files.length) return;
-    const meta = { customer, contactId, callType, strategy, cstatus, auditor: aud, dropped, dropNote: dropped ? dropNote.trim() : "" }, list = [...files];
+    const meta = { customer, contactId, callType, src, strategy, cstatus, auditor: aud, dropped, dropNote: dropped ? dropNote.trim() : "" }, list = [...files];
     const doComb = (combine || dropped) && list.length > 1;
     const rowOf = (f, i) => ({ id: `${i}-${Date.now()}`, name: (doComb ? `Call ${i + 1}: ` : "") + f.name + (dur[fkey(f)] > 0 ? ` (${fmtDur(dur[fkey(f)])} min)` : ""), msg: "Waiting..." });
     const init = list.map(rowOf);
@@ -218,6 +219,7 @@ export default function AuditPage() {
           </div>
           <div className="fg">
             <label>Call type<select value={callType} onChange={(e) => setCallType(e.target.value)}>{CTYPES.map((x) => <option key={x}>{x}</option>)}</select></label>
+            <label>Call source<select value={src} onChange={(e) => setSrc(e.target.value)}>{SRCS.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label>Strategy<select value={strategy} onChange={(e) => setStrategy(e.target.value)}><option value="Auto">Auto (AI decides)</option>{STRATS.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label>Call status<select value={cstatus} onChange={(e) => setCstatus(e.target.value)}><option value="Auto">Auto (AI decides)</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
             <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 8 }}>

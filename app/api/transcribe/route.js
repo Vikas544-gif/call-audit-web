@@ -54,11 +54,13 @@ export async function GET(req) {
     const p = await (await fetch(`${AAI}/transcript/${encodeURIComponent(id)}`, { headers: H() })).json();
     if (p.status === "completed") {
       const transcript = buildTranscript(p.utterances, p.text);
+      // exact speech seconds per speaker, for the talk-time share
+      const talk = {}; (p.utterances || []).forEach((u) => { const k = String(u.speaker || "?"); talk[k] = (talk[k] || 0) + Math.max(0, ((u.end || 0) - (u.start || 0)) / 1000); }); Object.keys(talk).forEach((k) => { talk[k] = Math.round(talk[k]); });
       const keep = configured() ? await keepDays() : 0;
       if (!transcript || transcript.length < 40) { await cleanup(id); return Response.json({ status: "error", error: "No speech found in the audio, or the audio is too short" }); }
-      if (keep > 0) return Response.json({ status: "completed", transcript, duration: p.audio_duration || null, kept: true });
+      if (keep > 0) return Response.json({ status: "completed", transcript, talk, duration: p.audio_duration || null, kept: true });
       await cleanup(id); // keepDays = 0: the audio is deleted as soon as it is transcribed
-      return Response.json({ status: "completed", transcript, duration: p.audio_duration || null, kept: false });
+      return Response.json({ status: "completed", transcript, talk, duration: p.audio_duration || null, kept: false });
     }
     if (p.status === "error") { await cleanup(id); return Response.json({ status: "error", error: p.error || "Transcription failed" }); }
     return Response.json({ status: p.status || "queued" });

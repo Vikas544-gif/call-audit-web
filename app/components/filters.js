@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { EMPTY, computeFilter } from "../../lib/filters";
 import { MultiDrop } from "./ui";
-import { TENURES, STRATS, CTYPES } from "./data";
+import { TENURES, STRATS, CTYPES, SRCS } from "./data";
 
 // One filter state shared by Dashboard and Audited calls (kept for this browser tab).
 export function useFilters(S) {
@@ -34,7 +34,7 @@ export function FilterBar({ F, title, sub }) {
     ...V.faE.map((x) => ({ k: "a" + x, t: "Agent " + x, rm: () => apply({ fa: f.fa.filter((y) => y !== x) }) })),
     ...(V.fauE || []).map((x) => ({ k: "u" + x, t: "Auditor " + x, rm: () => apply({ fau: (f.fau || []).filter((y) => y !== x) }) })),
     ...(f.q ? [{ k: "q", t: `Search "${f.q}"`, rm: () => apply({ q: "" }) }] : []),
-    ...[["fw", "Week"], ["fm", "Month"], ["fo", "Onboarding"], ["fn", "Tenure"], ["fg", "Strategy"], ["fct", "Call type"]].filter(([k]) => f[k] !== "All").map(([k, n]) => ({ k, t: `${n} ${f[k]}`, rm: () => apply({ [k]: "All" }) })),
+    ...[["fw", "Week"], ["fm", "Month"], ["fo", "Onboarding"], ["fn", "Tenure"], ["fg", "Strategy"], ["fct", "Call type"], ["fsrc", "Call source"]].filter(([k]) => f[k] !== "All").map(([k, n]) => ({ k, t: `${n} ${f[k]}`, rm: () => apply({ [k]: "All" }) })),
     ...(f.fs !== "Active" ? [{ k: "fs", t: f.fs === "All" ? "Active and inactive agents" : "Inactive agents", rm: () => apply({ fs: "Active" }) }] : []),
     ...(f.from ? [{ k: "from", t: "From " + f.from, rm: () => apply({ from: "" }) }] : []),
     ...(f.to ? [{ k: "to", t: "To " + f.to, rm: () => apply({ to: "" }) }] : []),
@@ -60,7 +60,7 @@ export function FilterBar({ F, title, sub }) {
           </div>
           <div className="flt">
             <label>Find customer<input placeholder="Customer name or contact ID" value={f.q} onChange={(e) => apply({ q: e.target.value })} /></label>
-            {sel("Weekly", "fw", V.weeks)}{sel("Month", "fm", V.months || [])}{sel("Onboarding Officer", "fo", V.oos)}{sel("Tenure", "fn", TENURES)}{sel("Strategy", "fg", STRATS)}{sel("Types of Calls", "fct", CTYPES)}
+            {sel("Weekly", "fw", V.weeks)}{sel("Month", "fm", V.months || [])}{sel("Onboarding Officer", "fo", V.oos)}{sel("Tenure", "fn", TENURES)}{sel("Strategy", "fg", STRATS)}{sel("Types of Calls", "fct", CTYPES)}{sel("Call source", "fsrc", SRCS)}
             <label>Agent status<select value={f.fs} onChange={(e) => apply({ fs: e.target.value })}><option>Active</option><option>Inactive</option><option value="All">Active + Inactive</option></select></label>
             <label>From<input type="date" value={f.from} onChange={(e) => apply({ from: e.target.value })} /></label>
             <label>To<input type="date" value={f.to} onChange={(e) => apply({ to: e.target.value })} /></label>

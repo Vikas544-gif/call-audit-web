@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_PARAMS, CENTERS, MCFG } from "../../lib/defaults";
 
-export { TENURES, STRATS, STATUSES, CTYPES } from "../../lib/defaults";
+export { TENURES, STRATS, STATUSES, CTYPES, SRCS } from "../../lib/defaults";
 export const colr = (p) => (p >= 75 ? "#14825f" : p >= 50 ? "#c9890f" : "#c73a2e");
 // only the cells that matter get a colour: weak (below the weak limit) and strong (80 and above)
 export const heat = (p, weak = 60) => (p == null ? "transparent" : p < weak ? "rgba(199,58,46,.16)" : p >= 80 ? "rgba(20,130,95,.16)" : "transparent");
@@ -17,8 +17,7 @@ export const fmtDur = (sec) => {
   return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(x).padStart(2, "0");
 };
 export const pct = (v) => (v == null || isNaN(v) ? "-" : Math.round(v) + "%");
-export const fixA = (arr) => (Array.isArray(arr) ? arr : []).filter((a) => a && a.ts && a.rep).map((a) => ({ ...a, sc: a.sc || {}, mistakes: a.mistakes || [], mandatory: a.mandatory || [], tasks: a.tasks || [] }));
-export const mandScore = (a) => { const m = a.mandatory || []; return m.length ? (m.reduce((x, y) => x + (y.result === "yes" ? 1 : y.result === "partial" ? 0.5 : 0), 0) / m.length) * 100 : null; };
+export const fixA = (arr) => (Array.isArray(arr) ? arr : []).filter((a) => a && a.ts && a.rep).map((a) => ({ ...a, sc: a.sc || {}, mistakes: a.mistakes || [], tasks: a.tasks || [] }));
 
 export const getPass = () => { try { return localStorage.getItem("cap") || ""; } catch { return ""; } };
 export const setPass = (v) => { try { localStorage.setItem("cap", v); } catch {} };
