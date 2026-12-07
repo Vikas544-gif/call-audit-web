@@ -32,7 +32,7 @@ export default function DashboardPage() {
   const by = (key, cmp) => { const g = {}; list.forEach((h) => { const k = key(h) || "-"; (g[k] = g[k] || []).push(h); }); return Object.keys(g).map((k) => ({ label: k, n: g[k].length, avg: rd(avg(g[k].map((h) => h.total))), t: Math.min(...g[k].map((h) => h.ts || 0)) })).sort(cmp || ((a, b) => a.label.localeCompare(b.label))); };
   const ti = (l) => { const i = TENURES.indexOf(l); return i < 0 ? 99 : i; };
   const wkData = by((h) => wkLbl(h.ts), (a, b) => a.t - b.t), tlData = by((h) => info(h).tl), tnData = by((h) => info(h).tenure, (a, b) => ti(a.label) - ti(b.label));
-  const stData = by((h) => h.cstatus), ctData = by((h) => h.type), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
+  const stData = by((h) => h.cstatus), ctData = by((h) => h.type), srcData = by((h) => h.src || "Not marked"), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
   const pw = params.map((p) => { const a = list.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? Math.round(avg(a)) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
   const bodTot = list.reduce((x, h) => x + bodN(h), 0), bodAud = list.filter((h) => bodN(h) > 0);
   const ownCount = { Trainer: 0, TL: 0 }; let needF = 0;
@@ -130,6 +130,7 @@ export default function DashboardPage() {
 
         <div className="gr4">
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Call types</h4><MixBar data={ctData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Call source (Mobile / Equeconnect)</h4><MixBar data={srcData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Strategy used</h4><MixBar data={sgData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Change since the last call</h4><MixBar data={imData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Follow-up status</h4><MixBar data={[{ label: "Done", n: lt.length - pending }, { label: "Pending", n: pending }].filter((x) => x.n)} /></div>
@@ -145,7 +146,7 @@ export default function DashboardPage() {
           <div className="row">
             <h3 style={{ margin: 0, flex: 1 }}>Agent-wise report <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>(all scores in %). Click an agent row to see the last call and each parameter.</span></h3>
             <button className="g" disabled={!rows.length} onClick={() => dl("agent-report.csv", [["Center", "TL Name", "Agent Name", "Status", "Audit Count", ...params.map((p) => p.label + " %"), "Total %"], ...rows.map((r) => [r.center, r.tl, r.a, r.active ? "Active" : "Inactive", r.n, ...r.cells.map((c) => (c == null ? "" : Math.round(c * 100))), r.tot])])}>Report Download (Excel)</button>
-            <button className="g" disabled={!list.length} onClick={() => dl("audit-wise-report.csv", [["Date", "Auditor", "Center", "TL Name", "Agent Name", "Customer", "Contact ID", "File", "Call length (min)", "Call Type", "Outcome", "Total %", ...params.map((p) => p.label + " %"), "Why"], ...list.map((h) => { const i = info(h); return [h.date, h.auditor || "-", i.center, i.tl, h.rep, h.customer, h.contactId, h.file, h.durationSec ? Math.round(h.durationSec / 6) / 10 : "", h.type, h.outcome, h.total, ...params.map((p) => (h.sc[p.label] && h.sc[p.label].max ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : h.sc[p.label] && h.sc[p.label].na ? "BOD" : "")), h.why]; })])}>Audit-wise Download</button>
+            <button className="g" disabled={!list.length} onClick={() => dl("audit-wise-report.csv", [["Date", "Auditor", "Center", "TL Name", "Agent Name", "Customer", "Contact ID", "File", "Call length (min)", "Call Type", "Call Source", "Outcome", "Total %", ...params.map((p) => p.label + " %"), "Why"], ...list.map((h) => { const i = info(h); return [h.date, h.auditor || "-", i.center, i.tl, h.rep, h.customer, h.contactId, h.file, h.durationSec ? Math.round(h.durationSec / 6) / 10 : "", h.type, h.src || "", h.outcome, h.total, ...params.map((p) => (h.sc[p.label] && h.sc[p.label].max ? Math.round((h.sc[p.label].s / h.sc[p.label].max) * 100) : h.sc[p.label] && h.sc[p.label].na ? "BOD" : "")), h.why]; })])}>Audit-wise Download</button>
             <button className="g" onClick={() => window.print()}>Print / PDF</button>
           </div>
           {!rows.length ? <div className="empty">No audits match these filters. Run an audit on the Audit page or clear the filters.</div> : (
