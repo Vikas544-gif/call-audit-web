@@ -271,6 +271,279 @@ function ScriptBox({ r, text, loading }) {
 // The call as two lanes over time, with the player built in: play, speed, a moving playhead, and a click on the lanes jumps there.
 function CallTimeline({ r, text, audio, title, sub }) {
   const seek = useContext(SeekCtx);
+import Link from "next/link";
+import { createPortal } from "react-dom";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { colr, rd, api, fmtDur } from "./data";
+import { parseTranscript, lineHasQuote } from "../../lib/transcript";
+import { weakParams, ownerOf, notScored, bodN } from "../../lib/defaults";
+import { openAuditMail, openDraftMail, emailFor, WHO } from "../../lib/mailto";
+
+export const Logo = () => (
+  <svg width="38" height="38" viewBox="0 0 38 38"><rect width="38" height="38" rx="10" style={{ fill: "var(--accent)" }} /><g fill="#fff"><rect x="7" y="16" width="3.6" height="6" rx="1.8" /><rect x="13" y="11" width="3.6" height="16" rx="1.8" /><rect x="19" y="7" width="3.6" height="24" rx="1.8" /><rect x="25" y="13" width="3.6" height="12" rx="1.8" /><rect x="31" y="17" width="3.6" height="4" rx="1.8" /></g></svg>
+);
+
+const THEMES = [["light", "Light", "#f3f4f7", "#5b3fd6"], ["neon", "Purple Neon", "linear-gradient(135deg,#00e5ff,#ff4fd8,#ffd23f)", "#ff4fd8"], ["rainbow", "Rainbow Dark", "linear-gradient(135deg,#ff4d4d,#ffd400,#2ee6a6)", "#b78c00"], ["candy", "Candy Pop", "linear-gradient(135deg,#ff3d9a,#ffb300,#00b8d9)", "#ff3d9a"], ["tropical", "Tropical", "linear-gradient(135deg,#00b894,#ff7a18,#ff3d71)", "#00b894"]];
+export function ThemePicker() {
+  const [open, setOpen] = useState(false), [t, setT] = useState("light"), [acc, setAcc] = useState("");
+  useEffect(() => { setT(document.documentElement.dataset.theme || "light"); try { setAcc(localStorage.getItem("caa") || ""); } catch {} }, []);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e) => { if (!(e.target.closest && e.target.closest(".thmw"))) setOpen(false); };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [open]);
+  const pick = (x) => { document.documentElement.dataset.theme = x; try { localStorage.setItem("cat", x); } catch {} setT(x); };
+  const setAccent = (c) => { document.documentElement.style.setProperty("--accent", c); try { localStorage.setItem("caa", c); } catch {} setAcc(c); };
+  const clearAccent = () => { document.documentElement.style.removeProperty("--accent"); try { localStorage.removeItem("caa"); } catch {} setAcc(""); };
+  return (
+    <div className="thmw noprint">
+      <button className="thb" onClick={() => setOpen(!open)} aria-haspopup="true" aria-expanded={open}><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" style={{ marginRight: 7, verticalAlign: "-2px" }}><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor" /></svg>Theme</button>
+      {open && (
+        <div className="thp" role="dialog" aria-label="Theme">
+          <div className="thg">{THEMES.map(([k, n, bg, ac]) => <button key={k} className={"thi" + (t === k ? " on" : "")} onClick={() => pick(k)}><span className="thsw" style={{ background: bg, borderColor: ac }}><i style={{ background: ac }} /></span>{n}</button>)}</div>
+          <div className="row" style={{ marginTop: 10, marginBottom: 0 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700 }}>Accent color<input type="color" value={acc || "#0b7a5b"} onChange={(e) => setAccent(e.target.value)} style={{ width: 40, height: 28, padding: 0, border: 0, background: "none" }} /></label>
+            {acc && <button className="g" style={{ padding: "4px 10px", fontSize: 12 }} onClick={clearAccent}>Reset</button>}
+          </div>
+        </div>)}
+    </div>
+  );
+}
+
+export function Lock({ onUnlock, wrong, title }) {
+  const [p, setP] = useState("");
+  return (
+    <div className="lock">
+      <div className="lb"><Logo />Sales Call Audit</div>
+      <h3 style={{ marginTop: 0 }}>{title}</h3>
+      <p className="muted" style={{ marginTop: 0 }}>Enter the password to continue.</p>
+      <input type="password" autoFocus style={{ width: "100%" }} placeholder="Password" value={p} onChange={(e) => setP(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && p) onUnlock(p); }} />
+      {wrong && <p style={{ color: "var(--bad)", fontSize: 13, margin: "8px 0 0" }}>Wrong password for this page. Try again.</p>}
+      <div style={{ marginTop: 12 }}><button disabled={!p} onClick={() => onUnlock(p)}>Open</button></div>
+    </div>
+  );
+}
+
+export function Setup({ error }) {
+  return (
+    <div className="lock" style={{ maxWidth: 520 }}>
+      <div className="lb"><Logo />Sales Call Audit</div>
+      <h3 style={{ marginTop: 0 }}>{error ? "Could not load" : "Database is not connected"}</h3>
+      {error ? <p>{error}</p> : <p>Connect <b>Upstash Redis</b> in Vercel so everyone shares the same data: Vercel &gt; Storage &gt; Create Database &gt; Upstash (Redis) &gt; connect to this project, then Redeploy.</p>}
+    </div>
+  );
+}
+
+export function Modal({ onClose, children }) {
+  return <div className="mod noprint" onClick={onClose}><div className="mbox" onClick={(e) => e.stopPropagation()}><div className="xb"><button className="g" onClick={onClose}>Close ✕</button></div>{children}</div></div>;
+}
+
+export function Ring({ p }) {
+  const R = 44, C = 2 * Math.PI * R, v = Math.max(0, Math.min(100, p));
+  return (
+    <div className="ring">
+      <svg width="104" height="104" viewBox="0 0 104 104"><circle cx="52" cy="52" r={R} fill="none" stroke="rgba(150,165,190,.28)" strokeWidth="9" /><circle cx="52" cy="52" r={R} fill="none" stroke={colr(v)} strokeWidth="9" strokeLinecap="round" strokeDasharray={`${(C * v) / 100} ${C}`} /></svg>
+      <b>{v}%</b>
+    </div>
+  );
+}
+
+const PAL = ["#3346c8", "#14825f", "#c9890f", "#c2476b", "#6b7a90", "#8c5cc9", "#1c8f8a", "#a35c2e"];
+// known labels keep a meaningful colour (good = green, bad = red, neutral = grey)
+const LC = { "Interested": "#14825f", "Follow-up": "#3346c8", "Not Interested": "#c73a2e", "Not Connected": "#8a94a6", "Improved": "#14825f", "Declined": "#c73a2e", "No change": "#8a94a6", "First audit": "#8a94a6", "Done": "#14825f", "Pending": "#c9890f", "Trainer": "#3346c8", "Team Leader": "#c9890f", "New Lead": "#3346c8", "Work to Non Work": "#1c8f8a", "No Strategy": "#8a94a6" };
+const dcol = (label, i) => LC[label] || PAL[i % PAL.length];
+export function Combo({ data }) {
+  if (!data.length) return <div className="empty">No data</div>;
+  const W = 440, H = 230, T = 26, B = 46, X = 14, n = data.length, sw = (W - 2 * X) / n, bw = Math.min(54, sw * 0.58);
+  const mx = Math.max(...data.map((d) => d.n)) || 1, vs = data.map((d) => d.avg);
+  const lo = Math.max(0, Math.floor((Math.min(...vs) - 10) / 5) * 5), hi = Math.min(100, Math.ceil((Math.max(...vs) + 4) / 5) * 5);
+  const cx = (i) => X + (i + 0.5) * sw, by = (v) => H - B - (v / mx) * (H - B - T - 46), ly = (v) => H - B - ((v - lo) / (hi - lo || 1)) * (H - B - T - 10);
+  let d = "";
+  data.forEach((p, i) => { const x = cx(i), y = ly(p.avg); if (!i) d = `M${x},${y}`; else { const m = (cx(i - 1) + x) / 2; d += ` C${m},${ly(data[i - 1].avg)} ${m},${y} ${x},${y}`; } });
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto" }} role="img" aria-label="Audits and average score">
+      <line x1={X} x2={W - X} y1={H - B} y2={H - B} style={{ stroke: "var(--line)" }} />
+      {data.map((p, i) => { const h = H - B - by(p.n), inside = h >= 22, dl = i > 0 ? Math.round(p.avg - data[i - 1].avg) : null; return (
+        <g key={i}>
+          <rect x={cx(i) - bw / 2} y={by(p.n)} width={bw} height={h} rx="3" style={{ fill: "var(--accent)", opacity: 0.88 }} />
+          <text x={cx(i)} y={inside ? H - B - 7 : by(p.n) - 5} textAnchor="middle" fontSize="12" fontWeight="600" style={{ fill: inside ? "#fff" : "var(--text)" }}>{p.n}</text>
+          <text className="ct2" x={cx(i)} y={H - 22} textAnchor="middle" fontSize="11.5">{p.label.length > 13 ? p.label.slice(0, 12) + "…" : p.label}</text>
+          {dl != null && <text x={cx(i)} y={H - 7} textAnchor="middle" fontSize="10.5" fontWeight="700" style={{ fill: dl >= 0 ? "#14825f" : "#c73a2e" }}>{dl >= 0 ? "▲" : "▼"} {Math.abs(dl)}</text>}
+        </g>); })}
+      {n > 1 && <path d={d} fill="none" stroke="#c9890f" strokeWidth="2.2" />}
+      {data.map((p, i) => <g key={"l" + i}><circle cx={cx(i)} cy={ly(p.avg)} r="3.6" fill="#c9890f" stroke="var(--card)" strokeWidth="1.5" /><text className="ct halo" x={cx(i)} y={ly(p.avg) - 9} textAnchor="middle" fontSize="11.5" fontWeight="600" strokeWidth="3" paintOrder="stroke">{Math.round(p.avg)}%</text></g>)}
+    </svg>
+  );
+}
+export function Donut({ data }) {
+  const tot = data.reduce((x, d) => x + d.n, 0);
+  if (!tot) return <div className="empty">No data</div>;
+  const dd = [...data].sort((a, b) => b.n - a.n), r = 46, C = 2 * Math.PI * r; let off = 0;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+      <div style={{ position: "relative", width: 132, height: 132, flex: "none" }}>
+        <svg width="132" height="132" viewBox="0 0 132 132" style={{ transform: "rotate(-90deg)" }}>
+          {dd.map((d, i) => { const len = (d.n / tot) * C, el = <circle key={d.label} cx="66" cy="66" r={r} fill="none" stroke={dcol(d.label, i)} strokeWidth="20" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-off} />; off += len; return el; })}
+        </svg>
+        <b style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 600 }}>{tot}</b>
+      </div>
+      <div style={{ fontSize: 13, flex: 1, minWidth: 130 }}>
+        {dd.map((d, i) => <div key={d.label} style={{ margin: "4px 0", display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 10, height: 10, borderRadius: 9, background: dcol(d.label, i), flex: "none" }} /><span style={{ fontWeight: 500 }}>{d.label}</span><span className="muted" style={{ marginLeft: "auto" }}>{d.n} ({rd((d.n / tot) * 100)}%)</span></div>)}
+      </div>
+    </div>
+  );
+}
+// share of calls as one bar (instead of a pie): the length of each part is its share
+export function MixBar({ data }) {
+  const tot = data.reduce((x, d) => x + d.n, 0);
+  if (!tot) return <div className="empty">No data</div>;
+  const dd = [...data].sort((a, b) => b.n - a.n);
+  return (
+    <div>
+      <div className="mixbar" role="img" aria-label="Share of calls">{dd.map((d, i) => <i key={d.label} style={{ flex: d.n, background: dcol(d.label, i) }} title={`${d.label}: ${d.n}`} />)}</div>
+      <ul className="mixkey">{dd.map((d, i) => <li key={d.label}><span style={{ background: dcol(d.label, i) }} />{d.label}<b>{d.n}</b><em>{Math.round((d.n / tot) * 100)}%</em></li>)}</ul>
+    </div>
+  );
+}
+
+export function HBars({ data, onPick }) {
+  if (!data.length) return <div className="empty">No data</div>;
+  return <div style={{ maxHeight: 330, overflow: "auto", paddingRight: 6 }}>{data.map((d) => <div key={d.label} className={"hb" + (onPick ? " click" : "")} onClick={onPick ? () => onPick(d) : undefined}><label title={d.label}>{d.label}</label><i><s style={{ width: `${d.v}%` }} /></i><b>{d.v}%</b></div>)}</div>;
+}
+
+export function MultiDrop({ title, opts, sel, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const shown = q ? opts.filter((o) => o.toLowerCase().includes(q.toLowerCase())) : opts;
+  const toggle = (o) => onChange(sel.includes(o) ? sel.filter((x) => x !== o) : [...sel, o]);
+  const lbl = sel.length === 0 ? "All" : sel.length <= 2 ? sel.join(", ") : sel.length + " selected";
+  return (
+    <div ref={ref} className="mdrop">
+      <span className="mdt">{title}</span>
+      <button type="button" className="mdbtn" onClick={() => { setOpen(!open); setQ(""); }} aria-expanded={open} aria-haspopup="listbox">
+        <span className="mdlbl">{lbl}</span><span className="mdcar">▾</span>
+      </button>
+      {open && (
+        <div className="mlist">
+          {opts.length > 8 && <input autoFocus placeholder={`Search ${title.toLowerCase()}...`} value={q} onChange={(e) => setQ(e.target.value)} />}
+          <div className="mopts" role="listbox" aria-multiselectable="true">
+            <label className="mopt"><input type="checkbox" checked={sel.length === 0} onChange={() => onChange([])} /> <span>All</span></label>
+            {shown.map((o) => (
+              <label key={o} className="mopt"><input type="checkbox" checked={sel.includes(o)} onChange={() => toggle(o)} /> <span>{o}</span></label>
+            ))}
+            {!shown.length && <span className="mnone">No matches</span>}
+          </div>
+          {sel.length > 0 && <button type="button" className="g mclear" onClick={() => onChange([])}>Clear ({sel.length})</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Slicer({ title, opts, sel, onChange }) {
+  const [q, setQ] = useState("");
+  const shown = q ? opts.filter((o) => o.toLowerCase().includes(q.toLowerCase())) : opts;
+  const toggle = (o) => onChange(sel.includes(o) ? sel.filter((x) => x !== o) : [...sel, o]);
+  return (
+    <div className="sl">
+      <h5>{title} <em>{sel.length ? `${sel.length} selected` : "All"}</em>{sel.length > 0 && <button className="g" style={{ marginLeft: "auto", padding: "2px 8px", fontSize: 11 }} onClick={() => onChange([])}>Clear</button>}</h5>
+      {opts.length > 10 && <input placeholder={`Search ${title.toLowerCase()}...`} value={q} onChange={(e) => setQ(e.target.value)} />}
+      <div className="bx">
+        <button className={sel.length ? "" : "on"} onClick={() => onChange([])}>All</button>
+        {shown.map((o) => <button key={o} className={sel.includes(o) ? "on" : ""} onClick={() => toggle(o)}>{o}</button>)}
+        {!opts.length && <span style={{ color: "#9fb0c8", fontSize: 12 }}>No options yet</span>}
+      </div>
+    </div>
+  );
+}
+
+const Unv = ({ v }) => (v === false ? <span className="tag warn1" style={{ marginLeft: 6, fontSize: 11 }}>quote not found in script</span> : null);
+// when the recording is open in this tab, a time tag plays the call from that moment
+const SeekCtx = createContext(null);
+const mkSeek = (ref, playing) => {
+  const A = () => ref.current;
+  const f = (t, end) => {
+    const a = A(); if (!a) return;
+    if (a._from === t) {
+      // playing this chip: pause where it is
+      if (!a.paused) { a.pause(); return; }
+      // paused inside this chip's window: resume from the same spot
+      if (a.currentTime > t && (end == null || a.currentTime < end)) { a._stopAt = end || null; const p = a.play(); if (p && p.catch) p.catch(() => {}); return; }
+    }
+    a._from = t; a._stopAt = end || null; a.currentTime = t; const p = a.play(); if (p && p.catch) p.catch(() => {});
+  };
+  f.stop = () => { const a = A(); if (a) { a._stopAt = null; a.pause(); } };
+  // jump inside the current chip's window without restarting (scrub forward/back)
+  f.nudge = (to) => { const a = A(); if (!a) return; a.currentTime = Math.max(0, to); };
+  f.playing = !!playing;
+  f.from = A() && A()._from != null ? A()._from : null;
+  f.cur = A() ? A().currentTime : 0;
+  return f;
+};
+// the audio stops by itself at the end of a played script line
+const stopAtEnd = (e) => { const a = e.target; if (a._stopAt && a.currentTime >= a._stopAt) { a._stopAt = null; a.pause(); } };
+const StopBtn = () => null;
+
+const toSec = (v) => { const m = String(v || "").match(/(\d+):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const At = ({ v }) => {
+  const seek = useContext(SeekCtx), t = toSec(v);
+  if (!v) return null;
+  if (!(seek && t != null)) return <span className="tag own" style={{ marginLeft: 6, fontSize: 11 }}>{v}</span>;
+  const W = 20, act = seek.from === t, on = act && seek.playing;
+  const pct = act ? Math.max(0, Math.min(100, ((seek.cur - t) / W) * 100)) : 0;
+  const scrub = (e) => {
+    const rc = e.currentTarget.getBoundingClientRect();
+    if (rc.width) seek.nudge(t + Math.max(0, Math.min(1, (e.clientX - rc.left) / rc.width)) * W);
+  };
+  return (
+    <span className={"mini" + (act ? " on" : "")} onClick={(e) => { e.stopPropagation(); seek(t, t + W); }} title={on ? "Pause (line ko dabao ya ghumao aage/peeche ke liye)" : act ? "Resume wahi se jahan roka tha (line ko dabao ya ghumao aage/peeche)" : "Play this moment"}>
+      <span className="mb">{on ? "⏸" : "▶"}</span>
+      {act && <span className="mw"
+        onPointerDown={(e) => { e.stopPropagation(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {} scrub(e); }}
+        onPointerMove={(e) => { if (e.buttons) { e.stopPropagation(); scrub(e); } }}
+        onClick={(e) => e.stopPropagation()}><i style={{ width: pct + "%" }} /></span>}
+      <span className="mt">{act ? mmss(Math.max(t, Math.min(t + W, seek.cur))) + " / " + mmss(t + W) : v}</span>
+    </span>
+  );
+};
+
+const mmss = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
+function ScriptBox({ r, text, loading }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [r.ts]);
+  const seek = useContext(SeekCtx);
+  const lines = parseTranscript(text);
+  const quotes = [...(r.mistakes || []), ...(r.aiMistakes || []), ...(r.flags || [])].map((m) => m.quote).filter(Boolean);
+  const dl = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = `call-script-${(r.rep || "call").replace(/\s+/g, "-")}-${r.ts}.txt`; a.click(); };
+  return (
+    <div className="c"><H3>Call script</H3>
+      {!open && <button className="g" onClick={() => setOpen(true)}>Show call script</button>}
+      {open && !text && <span className="muted">{loading ? "Loading the script..." : "The script is not available for this call."}</span>}
+      {open && text && (
+        <div>
+          <div className="row"><button className="g" onClick={() => navigator.clipboard && navigator.clipboard.writeText(text)}>Copy script</button><button className="g" onClick={dl}>Download (.txt)</button><span className="muted" style={{ fontSize: 13 }}>Lines with a mistake are marked in red.</span></div>
+          <div className="scr">
+            {lines.length ? lines.map((l, i) => <div key={i} className={"ln" + (lineHasQuote(l.text, quotes) ? " hit" : "") + (seek ? " pl" : "") + (seek && seek.playing && seek.from === l.t ? " now" : "")} title={seek ? "Play this line (click again to stop)" : undefined} onClick={seek ? () => seek(l.t, lines[i + 1] ? lines[i + 1].t : null) : undefined}>{seek && seek.playing && seek.from === l.t ? <span className="atstop" onClick={(e) => { e.stopPropagation(); seek.stop(); }}>⏹ Stop</span> : <span className="tm">{seek ? "▶ " : ""}{mmss(l.t)}</span>}<span className={"who" + (l.who === "Agent" ? " ag" : "")}>{l.who}</span><span>{l.text}</span></div>) : <div style={{ whiteSpace: "pre-wrap" }}>{text}</div>}
+          </div>
+        </div>)}
+    </div>
+  );
+}
+
+// The call as two lanes over time, with the player built in: play, speed, a moving playhead, and a click on the lanes jumps there.
+function CallTimeline({ r, text, audio, title, sub }) {
+  const seek = useContext(SeekCtx);
   const L = parseTranscript(text);
   const has = L.length >= 2;
   if (!has && !(audio && audio.state !== "none")) return null;
