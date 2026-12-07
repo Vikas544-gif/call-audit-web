@@ -37,12 +37,12 @@ export default function AgentsPage() {
       last: au[au.length - 1].ts,
       spark: au.slice(-8).map((h) => ({ label: dayOf(h.ts), v: h.total })),
     };
-  }).sort((x, y) => y.avg - x.avg);
+  }).sort((x, y) => ((y.avg >= passMark) - (x.avg >= passMark)) || y.avg - x.avg);
 
   const teamAvg = list.length ? rd(avg(list.map((h) => h.total))) : 0;
   const totPass = rows.reduce((x, r) => x + r.pass, 0);
   const improved = rows.filter((r) => r.delta != null && r.delta > 0).sort((a, b) => b.delta - a.delta);
-  const top5 = rows.slice(0, 5).map((r) => ({ label: r.a, v: Math.round(r.avg) }));
+  const top5 = rows.filter((r) => r.avg >= passMark).slice(0, 5).map((r) => ({ label: r.a, v: Math.round(r.avg) }));
   const bottom5 = [...rows].sort((a, b) => a.avg - b.avg).slice(0, 5).map((r) => ({ label: r.a, v: Math.round(r.avg) }));
 
   const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/history"; };
@@ -65,7 +65,7 @@ export default function AgentsPage() {
         </div>
 
         <div className="cols">
-          <div className="c"><h3>Top 5 agents</h3><HBars data={top5} onPick={(d) => agentPop(d.label)} /></div>
+          <div className="c"><h3>Top 5 agents <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>(only {passMark}%+ scorers get a position)</span></h3>{top5.length ? <HBars data={top5} onPick={(d) => agentPop(d.label)} /> : <div className="empty">No one has scored above {passMark}% yet.</div>}</div>
           <div className="c"><h3>Needs attention (bottom 5)</h3><HBars data={bottom5} onPick={(d) => agentPop(d.label)} /></div>
         </div>
 
@@ -75,7 +75,7 @@ export default function AgentsPage() {
             <div className="sc"><table className="t"><thead><tr><th>#</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">TL</th><th>Audits</th><th>Avg score</th><th>Best</th><th>Pass</th><th>Fail</th><th>Pass rate</th><th>Last audit</th><th>Change</th><th>Recent scores</th><th className="noprint">Mail</th></tr></thead>
               <tbody>{rows.map((r, i) => (
                 <tr key={r.a} className="rowlink" onClick={() => agentPop(r.a)}>
-                  <td>{i + 1}</td>
+                  <td>{r.avg >= passMark ? i + 1 : <span className="muted" title={"Below the " + passMark + "% pass mark: no position"}>-</span>}</td>
                   <td className="l"><b>{r.a}</b> {!r.active && <span className="tag off1" style={{ marginLeft: 6, fontSize: 11 }}>Inactive</span>}</td>
                   <td className="l">{r.center}</td>
                   <td className="l">{r.tl || "-"}</td>
