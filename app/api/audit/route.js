@@ -15,11 +15,12 @@ const LEASE = Number(process.env.AUDIT_JOB_LEASE_MS) || 70000;
 const MAX_FLIGHT = Number(process.env.AUDIT_MAX_FLIGHT) || 3;
 const DAY = 24 * 3600 * 1000;
 
-function buildPrompt(params, mand) {
+function buildPrompt(params, mand, objs) {
+  const oc = objs && objs.length ? `\nKNOWN OBJECTIONS CATALOG. Watch for the customer raising any of these, in any words, Hindi, English or Hinglish (the meaning matters, not the exact words). Every time the customer raises one, add it to "objections" with "catalog" set to the matching catalog line exactly as written here. A catalog line is reported at most once per call. Customer objections that are not in this catalog are still reported in "objections" with "catalog" set to "".\n${objs.map((o, i) => `${i + 1}. ${o}`).join("\n")}\n` : "";
   const shape = "{" + params.map((p) => `"${p.label}":0-${p.max}|"BOD"`).join(",") + "}";
   const list = params.map((p) => `- ${p.label} (max ${p.max})${p.q ? ": " + p.q : ""}`).join("\n");
   const ms = mand.length ? `\nMANDATORY STATEMENTS (result "yes", "partial" or "no"; "evidence" = the exact words from the script that prove it, or "" if none):\n${mand.map((m, i) => `${i + 1}. ${m}`).join("\n")}\nFor time-based statements (for example "within 3 minutes of call start") use the [mm:ss] times in the script.\n` : "";
-  return `You are a senior quality auditor for Indian stock market / PMS / advisory / demat sales teams. You audit a sales call from its script.
+  return `${oc}You are a senior quality auditor for Indian stock market / PMS / advisory / demat sales teams. You audit a sales call from its script.
 The script has one line per speaker turn: "[mm:ss] Speaker A: words". It may be Hindi, English or Hinglish. The speaker names are only A, B, C: work out which speaker is the sales agent (the one who sells, introduces the company) and return it in "agentSpeaker" ("A", "B" ...). Use the [mm:ss] times for anything about timing, delays and dead air.
 WRITE EVERY FIELD IN SIMPLE, CLEAR ENGLISH. The only exception is "quote": copy the exact words from the script in the original language, never translate it, never change it, keep it short (one sentence at most).
 
@@ -44,9 +45,9 @@ Return ONLY valid JSON (no markdown) in exactly this shape:
 "aiMistakes":[{"category":"short label","severity":"High"|"Medium"|"Low","mistake":"","at":"mm:ss","quote":"","why":"why it hurts the sale or the customer","fix":""}],
 "mandatory":[{"statement":"exact statement text","result":"yes"|"partial"|"no","evidence":""}],
 "flags":[{"issue":"compliance problem","severity":"High"|"Medium"|"Low","at":"mm:ss","quote":"","fix":""}],
-"strengths":[""],"objections":[{"objection":"","handled":true,"better":""}],"missed":[""],"tips":[""]}
+"strengths":[""],"objections":[{"objection":"","catalog":"the exact catalog line this matches, or empty","handled":true,"better":""}],"missed":[""],"tips":[""]}
 "refusals" = every parameter whose topic the CUSTOMER himself refused, declined or deferred (for example "website pe nahi aa sakta", "mujhe website jamega hi nahi", "baad me dekhte hain"), with his exact words. Such a parameter must be "BOD" in "scores" (also when the agent tried to persuade him). Empty list if the customer refused nothing.
-Limits: at most 8 mistakes, 8 aiMistakes, 5 flags, 4 strengths, 5 objections, 4 missed, 5 tips.
+Limits: at most 8 mistakes, 8 aiMistakes, 5 flags, 4 strengths, 10 objections, 4 missed, 5 tips. Every catalog objection the customer raised must appear in "objections" even if that means using all 10.
 Every parameter that scores below 60% of its max (not the BOD ones) must have at least one entry in "mistakes" with that parameter's name.
 "aiMistakes" are mistakes you notice anywhere in the call that are NOT limited to the parameters: wrong or misleading information, guaranteed or assured returns, rudeness or poor tone, interrupting the customer, long silence or dead air, not answering a question, pressure selling, false urgency, not confirming details, a weak closing, unprofessional language, wrong product facts. "strategy" = the main strategy pitched ("No Strategy" if none). "callStatus" = how the call ended: "Interested" (agreed or clear interest), "Follow-up" (callback or follow-up fixed, or wants time), "Not Interested", "Not Connected" (no real conversation).
 Check compliance carefully: guaranteed or assured returns, fixed profit claims, tips from operators, hiding risk, pressure selling, misleading past performance, asking for OTP or passwords.
@@ -289,10 +290,11 @@ async function finalizeJob(id, job, result) {
 export async function POST(req) {
   if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
   try {
-    const { transcript, callType, params, mand, customer, contactId, combined, dropped, dropNote, durationSec } = await req.json();
+    const { transcript, callType, params, mand, objs, customer, contactId, combined, dropped, dropNote, durationSec } = await req.json();
     if (!transcript || transcript.length < 40) throw new Error("The call script is empty");
     const plist = Array.isArray(params) && params.length ? params : [{ label: "OVERALL", max: 10 }];
     const mlist = Array.isArray(mand) ? mand.filter(Boolean).slice(0, 30) : [];
+    const olist = Array.isArray(objs) ? objs.map((o) => String(o).trim()).filter(Boolean).slice(0, 150) : [];
     const isComb = !!(combined && combined.count > 1);
     // combined audits hold several calls, so the usual 1-call caps would cut them off
     const cap = isComb ? 350000 : 100000, keepT = isComb ? 450000 : 150000;
@@ -318,7 +320,7 @@ IMPORTANT - THE AUDITOR REPORTS THAT THIS CALL WAS CUT OR DROPPED${dropNote ? ' 
     const job = {
       status: "running", tries: 0, lease: 0, made: Date.now(), followup, plist: plist.map((p) => ({ label: p.label, max: p.max, q: p.q || "" })),
       // ~100k chars covers a full 1-hour call with timestamps; Gemini and the backups all take far more
-      prompt: `${buildPrompt(plist, mlist)}\n${fu}${ch}${dr}\nEND-OF-CALL CHECK. These are the last lines of the script. Decide if the call ended normally or was cut off (see the rules above):\n${lastLines}\n\nCall type: ${callType}${Number(durationSec) > 0 ? `\nCall length: ${Math.floor(Number(durationSec) / 60)} min ${Math.round(Number(durationSec) % 60)} s` : ""}\n\nSCRIPT:\n${String(transcript).slice(0, cap)}`,
+      prompt: `${buildPrompt(plist, mlist, olist)}\n${fu}${ch}${dr}\nEND-OF-CALL CHECK. These are the last lines of the script. Decide if the call ended normally or was cut off (see the rules above):\n${lastLines}\n\nCall type: ${callType}${Number(durationSec) > 0 ? `\nCall length: ${Math.floor(Number(durationSec) / 60)} min ${Math.round(Number(durationSec) % 60)} s` : ""}\n\nSCRIPT:\n${String(transcript).slice(0, cap)}`,
       transcript: String(transcript).slice(0, keepT),
     };
     await pipeline([["HSET", "ajobs", id, JSON.stringify(job)], ["ZADD", "ajobs_exp", String(Date.now() + DAY), id]]);
