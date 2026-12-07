@@ -611,8 +611,8 @@ input,select,textarea{border-radius:12px}
 .mini .mb{width:26px;height:26px;border-radius:50%;background:#2a2c2f;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;flex:none}
 .mini .mw{position:relative;width:44px;height:14px;flex:none;cursor:pointer;touch-action:none}
 .mini .mw::before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:4px;background:#c8ccd2}
-.mini .mw i{position:absolute;left:0;top:50%;height:4px;margin-top:-2px;border-radius:4px;background:#c73a2e}
-.mini.on{background:#fde7e4;color:#a82a20}.mini.on .mb{background:#c73a2e}.mini.on .mw{width:70px}
+.mini .mw i{position:absolute;left:0;top:50%;height:4px;min-width:4px;margin-top:-2px;border-radius:4px;background:#c73a2e}
+.mini.on{background:#fde7e4;color:#a82a20}.mini.on .mb{background:#c73a2e}.mini.on .mw{width:100px}
 .mini .mt{white-space:nowrap}
 @media(max-width:600px){.mini .mb{width:32px;height:32px;font-size:13px}.mini{padding:3px 12px 3px 3px;font-size:13px}.mini .mw{height:24px}.mini.on .mw{width:96px}}
 .ag.agc{cursor:default;display:block}
