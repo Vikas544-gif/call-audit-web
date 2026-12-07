@@ -47,54 +47,6 @@ export default function DashboardPage() {
   const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/calls"; };
   const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
   const [pop, setPop] = useState(null), [ad, setAd] = useState(null);
-import { useEffect, useState } from "react";
-import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, mandScore, pct, TENURES } from "../components/data";
-import { Gate, AdminNav, Combo, MixBar, Drill, Modal } from "../components/ui";
-import { FilterBar, useFilters } from "../components/filters";
-import { infoOf } from "../../lib/filters";
-import { weakParams, ownerOf, notScored, bodN } from "../../lib/defaults";
-
-const shortWk = (l) => String(l).replace(/^Week\s*/i, "W").replace(/\s+/, " ");
-
-export default function DashboardPage() {
-  const S = useStore("full");
-  const F = useFilters(S);
-  const { params, amap, mcfg, tasks } = S;
-  const list = F.V.list.filter((h) => !notScored(h)), nsN = F.V.list.length - F.V.list.filter((h) => !notScored(h)).length, weak = mcfg.weakPct;
-
-  useEffect(() => {
-    if (!S.configured || S.locked) return;
-    const t = setInterval(() => S.refresh(), 45000);
-    return () => clearInterval(t);
-  }, [S.configured, S.locked]);
-
-  const info = (h) => infoOf(amap, h);
-  const weakOf = (h) => weakParams(h, params, weak);
-  const rows = uniq(list.map((h) => h.rep)).map((a) => {
-    const au = list.filter((h) => h.rep === a).sort((x, y) => y.ts - x.ts), i = info(au[0]);
-    return { a, center: i.center, tl: i.tl, active: i.active, n: au.length, tot: Math.round(avg(au.map((h) => h.total))), delta: au[1] ? au[0].total - au[1].total : null, cells: params.map((p) => avg(au.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => h.sc[p.label].s / h.sc[p.label].max))) };
-  }).sort((x, y) => (x.center + x.tl + x.a).localeCompare(y.center + y.tl + y.a));
-  const colAvg = params.map((_, i) => avg(rows.map((r) => r.cells[i]).filter((x) => x != null)));
-  const avgAll = list.length ? rd(avg(list.map((h) => h.total))) : 0;
-  const grp = (key) => uniq(rows.map((r) => r[key])).map((g) => { const rr = rows.filter((r) => r[key] === g); return { g, agents: rr.length, n: rr.reduce((x, r) => x + r.n, 0), tot: Math.round(avg(rr.map((r) => r.tot))) }; });
-  const by = (key, cmp) => { const g = {}; list.forEach((h) => { const k = key(h) || "-"; (g[k] = g[k] || []).push(h); }); return Object.keys(g).map((k) => ({ label: k, n: g[k].length, avg: rd(avg(g[k].map((h) => h.total))), t: Math.min(...g[k].map((h) => h.ts || 0)) })).sort(cmp || ((a, b) => a.label.localeCompare(b.label))); };
-  const ti = (l) => { const i = TENURES.indexOf(l); return i < 0 ? 99 : i; };
-  const wkData = by((h) => wkLbl(h.ts), (a, b) => a.t - b.t), tlData = by((h) => info(h).tl), tnData = by((h) => info(h).tenure, (a, b) => ti(a.label) - ti(b.label));
-  const stData = by((h) => h.cstatus), ctData = by((h) => h.type), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
-  const pw = params.map((p) => { const a = list.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? Math.round(avg(a)) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
-  const bodTot = list.reduce((x, h) => x + bodN(h), 0), bodAud = list.filter((h) => bodN(h) > 0);
-  const ownCount = { Trainer: 0, TL: 0 }; let needF = 0;
-  list.forEach((h) => { const w = weakOf(h); if (w.length) needF++; w.forEach((x) => { ownCount[x.owner]++; }); });
-  const mAvg = avg(list.map(mandScore).filter((x) => x != null));
-  const listTs = new Set(list.map((h) => h.ts));
-  const lt = tasks.filter((t) => listTs.has(t.auditTs));
-  const pending = lt.filter((t) => t.status !== "Submitted").length;
-  const pulse = wkData.slice(-8);
-  const wkDelta = wkData.length >= 2 ? Math.round(wkData[wkData.length - 1].avg - wkData[wkData.length - 2].avg) : null;
-  const board = uniq(rows.map((r) => r.center)).map((c) => ({ center: c, tls: uniq(rows.filter((r) => r.center === c).map((r) => r.tl)).map((t) => ({ tl: t, agents: rows.filter((r) => r.center === c && r.tl === t).sort((a, b) => a.tot - b.tot) })) }));
-  const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/calls"; };
-  const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
-  const [pop, setPop] = useState(null), [ad, setAd] = useState(null);
   const dayT = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + ", " + new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   const openCall = (h) => { F.apply({ fa: [h.rep] }); window.location.href = "/calls?ts=" + h.ts; };
   // one agent: the last call and, for every parameter, how it scored on that call against the agent's average
@@ -233,4 +185,4 @@ export default function DashboardPage() {
       <Drill pop={pop} onClose={() => setPop(null)} info={info} params={params} weakPct={weak} passMark={passMark} taskMap={Object.fromEntries(tasks.map((t) => [t.id, t]))} onHistory={null} />
     </Gate>
   );
-                                                                                                                             }
+}
