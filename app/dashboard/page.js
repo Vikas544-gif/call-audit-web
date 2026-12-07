@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, mandScore, pct, TENURES } from "../components/data";
+import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, pct, TENURES } from "../components/data";
 import { Gate, AdminNav, Combo, MixBar, Drill, Modal } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
@@ -48,7 +48,6 @@ export default function DashboardPage() {
   const bodTot = list.reduce((x, h) => x + bodN(h), 0), bodAud = list.filter((h) => bodN(h) > 0);
   const ownCount = { Trainer: 0, TL: 0 }; let needF = 0;
   list.forEach((h) => { const w = weakOf(h); if (w.length) needF++; w.forEach((x) => { ownCount[x.owner]++; }); });
-  const mAvg = avg(list.map(mandScore).filter((x) => x != null));
   const listTs = new Set(list.map((h) => h.ts));
   const lt = tasks.filter((t) => listTs.has(t.auditTs));
   const pending = lt.filter((t) => t.status !== "Submitted").length;
@@ -93,7 +92,6 @@ export default function DashboardPage() {
           </div>
           <div className="hero-stats">
             <div className="click" onClick={() => allPop("All audits in view", list)}><b>{list.length}</b><span>Audits{nsN > 0 ? ` (+${nsN} not scored)` : ""}</span></div>
-            <div><b>{mAvg == null ? "-" : Math.round(mAvg) + "%"}</b><span>Mandatory statements met</span></div>
             <div className="click" onClick={() => allPop("Audits with BOD (benefit of doubt)", bodAud)}><b>{bodTot}</b><span>BOD parameters{bodAud.length ? ` in ${bodAud.length} audit${bodAud.length === 1 ? "" : "s"}` : ""}</span></div>
             <div className="click" onClick={() => allPop("Audits needing follow-up", list.filter((h) => weakOf(h).length))}><b>{needF}</b><span>Audits needing follow-up</span></div>
             <div><b>{pending}</b><span>Follow-ups pending</span></div>
