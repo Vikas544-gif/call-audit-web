@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useStore, avg, rd, uniq, wkLbl, mandScore, heat, pct } from "../components/data";
+import { useStore, avg, rd, uniq, wkLbl, heat, pct } from "../components/data";
 import { Gate, AdminNav, Stat, Grade, Combo, Drill } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
@@ -29,11 +29,9 @@ export default function CentresPage() {
     const pass = au.filter((h) => h.total >= passMark).length;
     const pw = params.map((p) => { const a = au.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? avg(a) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
     const agentAvg = reps.map((r) => ({ r, v: avg(au.filter((h) => h.rep === r).map((h) => h.total)) })).sort((a, b) => b.v - a.v);
-    const mnd = avg(au.map(mandScore).filter((x) => x != null));
     return {
       c, n: au.length, agents: reps.length, avg: au.length ? rd(avg(au.map((h) => h.total))) : null,
       passRate: au.length ? Math.round((pass / au.length) * 100) : null,
-      mand: mnd == null ? null : Math.round(mnd),
       weakest: pw[0] || null, strongest: pw[pw.length - 1] || null,
       top: agentAvg[0] || null, bottom: agentAvg[agentAvg.length - 1] || null,
     };
@@ -42,7 +40,7 @@ export default function CentresPage() {
   const [pop, setPop] = useState(null);
   const taskMap = Object.fromEntries((S.tasks || []).map((t) => [t.id, t]));
   const allPop = (title, items, sub, extra) => setPop({ title, sub, items, extra, stats: [{ v: items.length, l: "audits" }, { v: items.length ? Math.round(avg(items.map((h) => h.total))) + "%" : "-", l: "average score" }, { v: items.filter((h) => h.total >= passMark).length, l: "pass" }, { v: items.filter((h) => h.total < passMark).length, l: "fail" }] });
-  const cenPop = (c) => { const r = rows.find((x) => x.c === c); if (!r) return; setPop({ title: c, sub: r.avg != null ? `${r.agents} agents · pass rate ${r.passRate}%` : "No audits yet", items: list.filter((h) => infoOf(amap, h).center === c), stats: [{ v: r.n, l: "audits" }, { v: r.avg == null ? "-" : Math.round(r.avg) + "%", l: "average score" }, { v: r.passRate == null ? "-" : r.passRate + "%", l: "pass rate" }, { v: r.mand == null ? "-" : r.mand + "%", l: "mandatory met" }], extra: r.weakest ? <div className="dr-n"><p>Weakest: <b>{r.weakest.label}</b> ({Math.round(r.weakest.v)}%, owner {ownerOf(params, r.weakest.label)}). Strongest: <b>{r.strongest.label}</b> ({Math.round(r.strongest.v)}%).</p>{r.top && <p>Top agent: <b>{r.top.r}</b> ({Math.round(r.top.v)}%). Needs support: <b>{r.bottom.r}</b> ({Math.round(r.bottom.v)}%).</p>}</div> : null }); };
+  const cenPop = (c) => { const r = rows.find((x) => x.c === c); if (!r) return; setPop({ title: c, sub: r.avg != null ? `${r.agents} agents · pass rate ${r.passRate}%` : "No audits yet", items: list.filter((h) => infoOf(amap, h).center === c), stats: [{ v: r.n, l: "audits" }, { v: r.avg == null ? "-" : Math.round(r.avg) + "%", l: "average score" }, { v: r.passRate == null ? "-" : r.passRate + "%", l: "pass rate" }], extra: r.weakest ? <div className="dr-n"><p>Weakest: <b>{r.weakest.label}</b> ({Math.round(r.weakest.v)}%, owner {ownerOf(params, r.weakest.label)}). Strongest: <b>{r.strongest.label}</b> ({Math.round(r.strongest.v)}%).</p>{r.top && <p>Top agent: <b>{r.top.r}</b> ({Math.round(r.top.v)}%). Needs support: <b>{r.bottom.r}</b> ({Math.round(r.bottom.v)}%).</p>}</div> : null }); };
   const best = rows.find((r) => r.avg != null);
   const wkKeys = [...new Set(list.map((h) => wkLbl(h.ts)))];
   const wkRows = wkKeys.map((w) => {
@@ -74,7 +72,6 @@ export default function CentresPage() {
                   <div><b>{r.n}</b><span>audits</span></div>
                   <div><b>{r.agents}</b><span>agents</span></div>
                   <div><b>{r.passRate}%</b><span>pass rate</span></div>
-                  <div><b>{r.mand == null ? "-" : r.mand + "%"}</b><span>mandatory met</span></div>
                 </div>)}
               {r.weakest && <p className="pcard-w">Weakest: <b>{r.weakest.label}</b> ({Math.round(r.weakest.v)}%, owner {ownerOf(params, r.weakest.label)}) · Strongest: <b>{r.strongest.label}</b> ({Math.round(r.strongest.v)}%)</p>}
               {r.top && <p className="pcard-t">Top agent: <b>{r.top.r}</b> ({Math.round(r.top.v)}%) · Needs support: <b>{r.bottom.r}</b> ({Math.round(r.bottom.v)}%)</p>}
@@ -95,7 +92,7 @@ export default function CentresPage() {
 
         <div className="c">
           <h3>Full comparison</h3>
-          <div className="sc"><table className="t"><thead><tr><th>Rank</th><th className="l">Centre</th><th>Agents</th><th>Audits</th><th>Avg score</th><th>Pass rate</th><th>Mandatory met</th><th className="l">Weakest parameter</th><th className="l">Top agent</th></tr></thead>
+          <div className="sc"><table className="t"><thead><tr><th>Rank</th><th className="l">Centre</th><th>Agents</th><th>Audits</th><th>Avg score</th><th>Pass rate</th><th className="l">Weakest parameter</th><th className="l">Top agent</th></tr></thead>
             <tbody>{rows.map((r, i) => (
               <tr key={r.c} className="rowlink" onClick={() => cenPop(r.c)}>
                 <td>{r.avg != null ? i + 1 : "-"}</td>
@@ -103,7 +100,6 @@ export default function CentresPage() {
                 <td>{r.agents}</td><td>{r.n}</td>
                 <td><Grade v={r.avg} weak={weak} /></td>
                 <td>{r.passRate == null ? "-" : r.passRate + "%"}</td>
-                <td>{r.mand == null ? "-" : r.mand + "%"}</td>
                 <td className="l">{r.weakest ? `${r.weakest.label} (${Math.round(r.weakest.v)}%)` : "-"}</td>
                 <td className="l">{r.top ? `${r.top.r} (${Math.round(r.top.v)}%)` : "-"}</td>
               </tr>))}
