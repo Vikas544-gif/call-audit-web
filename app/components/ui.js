@@ -3,7 +3,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { colr, rd, api, fmtDur } from "./data";
-import { parseTranscript, lineHasQuote } from "../../lib/transcript";
+import { parseTranscript, lineHasQuote, talkFromScript } from "../../lib/transcript";
 import { weakParams, ownerOf, notScored, bodN } from "../../lib/defaults";
 import { openAuditMail, openDraftMail, emailFor, WHO } from "../../lib/mailto";
 
@@ -368,8 +368,8 @@ const splitCalls = (text) => {
   return parts.length > 1 ? parts.slice(1) : [];
 };
 
-function DraftPopup({ r, info, weak, onClose }) {
-  const keys = Object.keys(r.sc || {}).filter((k) => !(r.sc[k] && r.sc[k].na));
+function DraftPopup({ r, info, weak, onClose, params }) {
+  const keys = Object.keys(r.sc || {}).filter((k) => !(r.sc[k] && r.sc[k].na)).filter((k) => !params || !params.length || params.some((p) => p.label === k));
   const weakSet = new Set(weak.map((w) => w.label));
   const [trainers, setTrainers] = useState(emailFor(info, "trainer") ? [emailFor(info, "trainer")] : []);
   const [to, setTo] = useState(emailFor(info, "trainer"));
@@ -437,6 +437,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
     return () => { on = false; };
   }, [r.ts, script, r.transcript, r.continuation && r.continuation.at]);
   const seekFn = audioSt === "ok" && audioSrc ? mkSeek(audioRef, pl.playing) : null;
+  const talkShare = r.talk || talkFromScript(scriptText);
   const weak = weakParams(r, params, weakPct);
   const mine = (r.tasks || []).map((t) => ({ ...t, ...(taskMap[t.id] || {}) }));
   const mand = r.mandatory || [];
@@ -453,6 +454,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
           <div style={{ fontSize: 18, fontWeight: 600 }}>{r.rep} <span className="muted" style={{ fontSize: 14.5, fontWeight: 400, marginLeft: 6 }}>{info.center}, TL {info.tl || "-"}</span> <span className={"tag " + (r.outcome === "Likely Sale" ? "on1" : r.outcome === "Lost" ? "bad" : "warn1")} style={{ marginLeft: 6 }}>{r.outcome}</span>{r.naCount > 0 && <span className="tag own" style={{ marginLeft: 6 }} title="Parameters not scored because the agent had no fair chance (benefit of doubt)">BOD: {r.naCount}</span>}{r.incomplete && <span className="tag bad" style={{ marginLeft: 6 }} title={r.incompleteReason || "Some parameters were not scored"}>Call cut / incomplete</span>}{r.followup && <span className="tag own" style={{ marginLeft: 6 }} title={"Earlier audited calls of this customer: " + (r.followup.prev || []).map((p) => `${p.date}: ${p.total}%${p.outcome ? `, ${p.outcome}` : ""}`).join(" | ")}>Follow-up call #{r.followup.n}</span>}{clips && <span className="tag own" style={{ marginLeft: 6 }} title={"This audit scored " + clips.length + " calls of this customer together as one conversation"}>Combined audit · {clips.length} calls</span>}</div>
           <div style={{ margin: "6px 0" }}><span className="muted">Customer</span> <b>{r.customer || "-"}</b>{r.contactId ? <span><span className="muted" style={{ marginLeft: 14 }}>Contact ID</span> <b>{r.contactId}</b></span> : null}</div>
           {r.openingDelay != null && <div style={{ margin: "4px 0" }}><span className={"tag " + ((r.delayPenalty || 0) > 0 ? "bad" : "on1")}>Opening delay: {r.openingDelay}s{(r.delayPenalty || 0) > 0 ? ` (-${r.delayPenalty} points taken off the opening)` : " (OK)"}</span></div>}
+          {talkShare && <div style={{ margin: "4px 0" }}><span className={"tag " + (talkShare.agent > 60 ? "bad" : "on1")} title="60% agent / 40% customer is the ideal 2-way conversation; over 60% agent talk is 1-way">Talk time: Agent {talkShare.agent}% / Customer {talkShare.cust}%{talkShare.agent > 60 ? " - 1-way (agent spoke over 60%)" : " - 2-way conversation"}{r.talk ? "" : " (approx)"}</span></div>}
           <p style={{ margin: "4px 0" }}>{r.summary}</p>
           {r.continued && r.continuation && <div style={{ margin: "6px 0" }}><span className="tag on1">Continuation added</span> <span className="muted" style={{ fontSize: 13 }}>{r.continuation.file}. Re-scored together: {r.continuation.prevTotal}% to {r.total}%</span></div>}
           {onContinue && !r.continued && (r.naCount > 0 || r.incomplete) && (
@@ -513,12 +515,12 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
           <span className="muted" style={{ fontSize: 13 }}>Open in your mail app:</span>
           {["agent", "trainer", "tl"].map((w) => <button key={w} className="g" title={emailFor(info, w) ? "To: " + emailFor(info, w) : "No " + WHO[w] + " email saved (Settings > Agents)"} onClick={() => openAuditMail(r, info, w)}>{"Mail " + WHO[w]}{emailFor(info, w) ? "" : " (no email)"}</button>)}
           <button onClick={() => setDraftOpen(true)}>Send Draft</button>
-          {draftOpen && <DraftPopup r={r} info={info} weak={weak} onClose={() => setDraftOpen(false)} />}
+          {draftOpen && <DraftPopup r={r} info={info} weak={weak} params={params} onClose={() => setDraftOpen(false)} />}
         </div>}
       </div>
       <div className="c" style={{ borderLeft: "4px solid var(--bad)" }}><H3>Why the sale did / didn't happen</H3>{r.why}</div>
       <div className="c"><H3>Parameter scores{bodN(r) > 0 && <span className="tag own" style={{ marginLeft: 8, fontSize: 12 }}>BOD: {bodN(r)} of {Object.keys(r.sc).length}</span>}</H3>
-        {Object.entries(r.sc).map(([k, v]) => { if (v.na) return (<div key={k}><div className="bar"><label>{k} <span className="tag own" style={{ fontSize: 10, padding: "0 6px" }}>{ownerOf(params, k)}</span></label><i /><b title={v.reason || ""}>BOD</b></div><div className="muted" style={{ fontSize: 12.5, margin: "-2px 0 6px" }}>Benefit of doubt, not scored: {v.reason}</div></div>); const p = (v.s / v.max) * 100; return (
+        {Object.entries(r.sc).filter(([k]) => !params || !params.length || params.some((p) => p.label === k)).map(([k, v]) => { if (v.na) return (<div key={k}><div className="bar"><label>{k} <span className="tag own" style={{ fontSize: 10, padding: "0 6px" }}>{ownerOf(params, k)}</span></label><i /><b title={v.reason || ""}>BOD</b></div><div className="muted" style={{ fontSize: 12.5, margin: "-2px 0 6px" }}>Benefit of doubt, not scored: {v.reason}</div></div>); const p = (v.s / v.max) * 100; return (
           <div className="bar" key={k}><label>{k} <span className="tag own" style={{ fontSize: 10, padding: "0 6px" }}>{ownerOf(params, k)}</span></label><i><s style={{ width: `${p}%`, background: colr(p) }} /></i><b>{Math.round(p)}%</b></div>); })}
       </div>
       <div className="c"><H3>Mistakes and how to fix them</H3>
@@ -533,7 +535,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
         {(r.flags || []).map((f, i) => <div className="f" key={i}><b>{f.issue}</b> ({f.severity})<At v={f.at} /><Unv v={f.verified} /><div className="q">"{f.quote}"</div><div>Fix: {f.fix}</div></div>)}</div>
       <div className="c"><H3>Objections</H3>
         {!(r.objections || []).length && <span className="muted">No objections in this call.</span>}
-        {(r.objections || []).map((o, i) => <div className="f" key={i} style={{ borderLeftColor: o.handled ? "var(--good)" : "var(--bad)" }}><b>{o.objection}</b> <span className={"tag " + (o.handled ? "on1" : "bad")}>{o.handled ? "Handled" : "Not handled"}</span>{o.better && <div>Better reply: {o.better}</div>}</div>)}</div>
+        {(r.objections || []).map((o, i) => <div className="f" key={i} style={{ borderLeftColor: o.handled ? "var(--good)" : "var(--bad)" }}><b>{o.objection}</b> <span className={"tag " + (o.handled ? "on1" : "bad")}>{o.handled ? "Handled" : "Not handled"}</span>{o.catalog ? <span className="tag own" style={{ marginLeft: 6 }} title="Matched from the objections catalog">{o.catalog}</span> : null}{o.better && <div>Better reply: {o.better}</div>}</div>)}</div>
       <div className="c"><H3>What went well</H3><L items={r.strengths} /></div>
       <div className="c"><H3>Missed opportunities</H3><L items={r.missed} /></div>
       <div className="c" style={{ borderLeft: "4px solid var(--good)" }}><H3>Steps to improve sales</H3><L items={r.tips} /></div>
