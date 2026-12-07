@@ -3,7 +3,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { colr, rd, api, fmtDur } from "./data";
-import { parseTranscript, lineHasQuote, talkFromScript } from "../../lib/transcript";
+import { parseTranscript, lineHasQuote, talkFromScript, nz } from "../../lib/transcript";
 import { weakParams, ownerOf, notScored, bodN } from "../../lib/defaults";
 import { openAuditMail, openDraftMail, emailFor, WHO } from "../../lib/mailto";
 
@@ -223,11 +223,11 @@ const stopAtEnd = (e) => { const a = e.target; if (a._stopAt && a.currentTime >=
 const StopBtn = () => null;
 
 const toSec = (v) => { const m = String(v || "").match(/(\d+):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
-const At = ({ v }) => {
+const At = ({ v, w }) => {
   const seek = useContext(SeekCtx), t = toSec(v);
   if (!v) return null;
   if (!(seek && t != null)) return <span className="tag own" style={{ marginLeft: 6, fontSize: 11 }}>{v}</span>;
-  const W = 20, act = seek.from === t, on = act && seek.playing;
+  const W = w || 20, act = seek.from === t, on = act && seek.playing;
   const pct = act ? Math.max(0, Math.min(100, ((seek.cur - t) / W) * 100)) : 0;
   const scrub = (e) => {
     const rc = e.currentTarget.getBoundingClientRect();
@@ -246,6 +246,32 @@ const At = ({ v }) => {
 };
 
 const mmss = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+// play chip for an objection: finds the script line of the customer quote (kind c) or the agent reply (kind a) and plays the saved recording from there. No clean match = no chip.
+function ObjClip({ o, script, kind }) {
+  const seek = useContext(SeekCtx);
+  if (!seek || !o || !o.quote || !script) return null;
+  const ls = parseTranscript(script);
+  const hasLab = ls.some((l) => l.who === "Agent");
+  const find = (txt, from, wantAgent) => {
+    const q = nz(txt).split(" ").filter((x) => x.length > 1);
+    if (q.length < 3) return -1;
+    let bi = -1, bs = 0;
+    for (let i = from; i < ls.length; i++) {
+      if (hasLab && (ls[i].who === "Agent") !== wantAgent) continue;
+      const lw = new Set(nz(ls[i].text).split(" "));
+      const s = q.filter((x) => lw.has(x)).length / q.length;
+      if (s > bs) { bs = s; bi = i; }
+    }
+    return bs >= 0.6 ? bi : -1;
+  };
+  const qi = find(o.quote, 0, false);
+  if (qi < 0) return null;
+  const ri = o.reply ? find(o.reply, qi + 1, true) : -1;
+  const t = ls[qi].t, t2 = ri >= 0 ? ls[ri].t : null;
+  if (kind === "a") return t2 != null && t2 > t ? <span style={{ marginLeft: 8, whiteSpace: "nowrap" }}><span className="muted" style={{ fontSize: 11 }}>Agent reply </span><At v={mmss(t2)} w={20} /></span> : null;
+  const w1 = t2 != null && t2 > t ? Math.min(30, Math.max(8, t2 - t)) : 20;
+  return <span style={{ marginLeft: 8, whiteSpace: "nowrap" }}><span className="muted" style={{ fontSize: 11 }}>Hear it </span><At v={mmss(t)} w={w1} /></span>;
+}
 
 function ScriptBox({ r, text, loading }) {
   const [open, setOpen] = useState(false);
@@ -532,7 +558,7 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
         {(r.flags || []).map((f, i) => <div className="f" key={i}><b>{f.issue}</b> ({f.severity}){f.call ? <span className="tag own" style={{ marginLeft: 6, fontSize: 11 }}>Call {f.call}</span> : null}<At v={f.at} /><Unv v={f.verified} /><div className="q">"{f.quote}"</div><div>Fix: {f.fix}</div></div>)}</div>
       <div className="c"><H3>Objections</H3>
         {!(r.objections || []).length && <span className="muted">No objections in this call.</span>}
-        {(r.objections || []).map((o, i) => <div className="f" key={i} style={{ borderLeftColor: o.handled ? "var(--good)" : "var(--bad)" }}><b>{o.objection}</b> {o.call ? <span className="tag own" style={{ fontSize: 11 }}>Call {o.call}</span> : null} <span className={"tag " + (o.handled ? "on1" : "bad")}>{o.handled ? "Handled" : "Not handled"}</span>{o.catalog ? <span className="tag own" style={{ marginLeft: 6 }} title="Matched from the objections catalog">{o.catalog}</span> : null}{o.quote ? <div className="q">Customer: "{o.quote}"</div> : null}{o.reply ? <div className="q">Agent: "{o.reply}"</div> : null}{o.better && <div>Better reply: {o.better}</div>}</div>)}</div>
+        {(r.objections || []).map((o, i) => <div className="f" key={i} style={{ borderLeftColor: o.handled ? "var(--good)" : "var(--bad)" }}><b>{o.objection}</b> {o.call ? <span className="tag own" style={{ fontSize: 11 }}>Call {o.call}</span> : null} <span className={"tag " + (o.handled ? "on1" : "bad")}>{o.handled ? "Handled" : "Not handled"}</span>{o.catalog ? <span className="tag own" style={{ marginLeft: 6 }} title="Matched from the objections catalog">{o.catalog}</span> : null}{o.quote ? <div className="q">Customer: "{o.quote}"<ObjClip o={o} script={scriptText} kind="c" /></div> : null}{o.reply ? <div className="q">Agent: "{o.reply}"<ObjClip o={o} script={scriptText} kind="a" /></div> : null}{o.better && <div>Better reply: {o.better}</div>}</div>)}</div>
       <div className="c"><H3>What went well</H3><L items={r.strengths} /></div>
       <div className="c"><H3>Missed opportunities</H3><L items={r.missed} /></div>
       <div className="c" style={{ borderLeft: "4px solid var(--good)" }}><H3>Steps to improve sales</H3><L items={r.tips} /></div>
