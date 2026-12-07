@@ -33,6 +33,9 @@ export default function DashboardPage() {
   const ti = (l) => { const i = TENURES.indexOf(l); return i < 0 ? 99 : i; };
   const wkData = by((h) => wkLbl(h.ts), (a, b) => a.t - b.t), tlData = by((h) => info(h).tl), tnData = by((h) => info(h).tenure, (a, b) => ti(a.label) - ti(b.label));
   const stData = by((h) => h.cstatus), ctData = by((h) => h.type), srcData = by((h) => h.src || "Not marked"), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
+  const objMap = {};
+  list.forEach((h) => (h.objections || []).forEach((o) => { const k = String((o && (o.catalog || o.objection)) || "").trim(); if (k) objMap[k] = (objMap[k] || 0) + 1; }));
+  const objData = Object.entries(objMap).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([label, n]) => ({ label, n }));
   const pw = params.map((p) => { const a = list.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? Math.round(avg(a)) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
   const bodTot = list.reduce((x, h) => x + bodN(h), 0), bodAud = list.filter((h) => bodN(h) > 0);
   const ownCount = { Trainer: 0, TL: 0 }; let needF = 0;
@@ -133,6 +136,7 @@ export default function DashboardPage() {
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Call source (Mobile / Equeconnect)</h4><MixBar data={srcData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Strategy used</h4><MixBar data={sgData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Change since the last call</h4><MixBar data={imData} /></div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop("Calls with objections", list.filter((h) => (h.objections || []).length)); }}><h4>Client objections - most asked</h4>{objData.length ? <div>{objData.map((d) => <div key={d.label} className="hb"><label title={d.label}>{d.label}</label><i><s style={{ width: `${Math.round((d.n / objData[0].n) * 100)}%` }} /></i><b>{d.n}</b></div>)}</div> : <div className="empty">No objections captured yet. New audits tag them from the catalog.</div>}</div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Follow-up status</h4><MixBar data={[{ label: "Done", n: lt.length - pending }, { label: "Pending", n: pending }].filter((x) => x.n)} /></div>
         </div>
 
