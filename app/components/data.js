@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_PARAMS, CENTERS, MCFG } from "../../lib/defaults";
 
-export { TENURES, STRATS, STATUSES, CTYPES } from "../../lib/defaults";
+export { TENURES, STRATS, STATUSES, CTYPES, SRCS } from "../../lib/defaults";
 export const colr = (p) => (p >= 75 ? "#14825f" : p >= 50 ? "#c9890f" : "#c73a2e");
 // only the cells that matter get a colour: weak (below the weak limit) and strong (80 and above)
 export const heat = (p, weak = 60) => (p == null ? "transparent" : p < weak ? "rgba(199,58,46,.16)" : p >= 80 ? "rgba(20,130,95,.16)" : "transparent");
