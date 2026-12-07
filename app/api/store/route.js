@@ -40,7 +40,7 @@ export async function GET(req) {
       const o = await readCfg();
       const amap = (o.amap || []).map(({ email, tlEmail, trainerEmail, ...rest }) => rest);
       const c = o.mcfg3 || {};
-      const mcfg3 = { auto: c.auto, weakPct: c.weakPct, calib: c.calib, mand: c.mand, delayOn: c.delayOn, delaySec: c.delaySec, delayPct: c.delayPct, delayParam: c.delayParam };
+      const mcfg3 = { auto: c.auto, weakPct: c.weakPct, calib: c.calib, mand: c.mand, objs: c.objs, delayOn: c.delayOn, delaySec: c.delaySec, delayPct: c.delayPct, delayParam: c.delayParam };
       const body = { configured: true, role, params3: o.params3, centers: o.centers, amap, mcfg3, auditors: o.auditors || [] };
       cache[ckey] = { t: Date.now(), body };
       return Response.json(body);
