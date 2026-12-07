@@ -12,7 +12,7 @@ const MAX_TRIES = Number(process.env.AUDIT_JOB_MAX_TRIES) || 12;
 const LEASE = Number(process.env.AUDIT_JOB_LEASE_MS) || 70000;
 // At most this many AI calls run at once across ALL users, so 10 people auditing together
 // never stampede the free AI tier. Extra jobs simply wait their turn ("queued").
-const MAX_FLIGHT = Number(process.env.AUDIT_MAX_FLIGHT) || 3;
+const MAX_FLIGHT = Number(process.env.AUDIT_MAX_FLIGHT) || 6;
 const DAY = 24 * 3600 * 1000;
 
 function buildPrompt(params, objs) {
@@ -405,7 +405,7 @@ export async function GET(req) {
       job.lastErr = e.message;
       if (e.transient) {
         // busy/slow AI: cool down 15-45s and let the next poll retry; tries are not burned
-        job.cool = Date.now() + 15000 + Math.floor(Math.random() * 30000);
+        job.cool = Date.now() + 5000 + Math.floor(Math.random() * 7000);
         job.skips = (job.skips || 0) + 1;
       } else {
         job.tries += 1;

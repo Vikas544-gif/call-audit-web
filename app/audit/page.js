@@ -83,7 +83,7 @@ export default function AuditPage() {
     if (!res.ok) throw new Error(started.error || "Audit failed");
     // scoring runs as a small job so long calls never hit the server time limit - we ask until it is done
     for (let i = 0; i < 900; i++) {
-      await sleep(i < 3 ? 1000 : 2500);
+      await sleep(i < 3 ? 1000 : 1500);
       const gr = await api("/api/audit?id=" + encodeURIComponent(started.id));
       const gj = await safeJson(gr);
       if (!gr.ok) throw new Error(gj.error || "Audit failed");
