@@ -339,6 +339,7 @@ function CallTimeline({ r, text, audio, title, sub }) {
             </button>
             <span className="tl-time">{mmss(audio.pl.cur)} <span className="muted">/ {mmss(total)}</span></span>
             <select value={audio.pl.rate} onChange={(e) => audio.setRate(Number(e.target.value))} aria-label="Playback speed">{[1, 1.25, 1.5, 2].map((x) => <option key={x} value={x}>{x}x</option>)}</select>
+            {seek && <button className="g" style={{ padding: "3px 10px", fontSize: 12.5 }} title="Play the last 3 minutes of the call" onClick={() => { const d = audio.pl.dur || r.durationSec || total; seek(Math.max(0, d - 180), d); }}>{seek.playing && seek.from === Math.max(0, (audio.pl.dur || r.durationSec || total) - 180) ? "⏸" : "▶"} Last 3 min</button>}
             <span className="muted tl-note">{audio.note}</span>
             {audio.onDelete && <button className="g" style={{ padding: "3px 10px", fontSize: 12.5 }} onClick={audio.onDelete}>Delete recording</button>}
           </>}
