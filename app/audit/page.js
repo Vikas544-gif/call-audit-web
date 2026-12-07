@@ -78,7 +78,7 @@ export default function AuditPage() {
 
   // ask the AI once, until the scoring job is done
   const scoreText = async (text, meta, params, mcfg, extra) => {
-    const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript: text, callType: meta.callType, params, mand: mandList(mcfg.mand), objs: mandList(mcfg.objs), customer: meta.customer, contactId: meta.contactId, dropped: !!meta.dropped, dropNote: meta.dropNote || "", durationSec: meta.durationSec || 0, ...extra }) });
+    const res = await api("/api/audit", { method: "POST", body: JSON.stringify({ transcript: text, callType: meta.callType, params, objs: mandList(mcfg.objs), customer: meta.customer, contactId: meta.contactId, dropped: !!meta.dropped, dropNote: meta.dropNote || "", durationSec: meta.durationSec || 0, ...extra }) });
     const started = await safeJson(res);
     if (!res.ok) throw new Error(started.error || "Audit failed");
     // scoring runs as a small job so long calls never hit the server time limit - we ask until it is done
