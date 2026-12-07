@@ -4,7 +4,7 @@ import { upload } from "@vercel/blob/client";
 import { useStore, api, getPass, nextTs, colr, fmtDur, CTYPES, SRCS, STRATS, STATUSES } from "../components/data";
 import { Lock, Setup, Logo, ThemePicker, Modal, Detail, Skl } from "../components/ui";
 import { mandList, weakParams } from "../../lib/defaults";
-import { composeAudit } from "../../lib/compose";
+import { composeAudit, mergeCallAudits } from "../../lib/compose";
 
 const POOL = 6; // calls processed at the same time (safe for the free API keys)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +22,7 @@ export default function AuditPage() {
   const [callType, setCallType] = useState(CTYPES[0]), [src, setSrc] = useState(SRCS[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto"), [dropped, setDropped] = useState(false), [dropNote, setDropNote] = useState("");
   const [files, setFiles] = useState([]), [fileKey, setFileKey] = useState(0), [jobs, setJobs] = useState([]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [mine, setMine] = useState([]), [cur, setCur] = useState(null), [drag, setDrag] = useState(false);
+  const [srcMap, setSrcMap] = useState({});
   const urls = useRef({}), [dur, setDur] = useState({}), [audioMap, setAudioMap] = useState({});
 
   // every chosen call gets a player and its length (read in the browser, nothing is uploaded for this)
@@ -138,12 +139,15 @@ export default function AuditPage() {
       await Promise.all(Array.from({ length: Math.min(2, list.length) }, worker));
       const n = list.length, names = list.map((f) => f.name);
       const text = parts.map((p, i) => `===== CALL ${i + 1} of ${n} - ${names[i]} =====\n${p.transcript}`).join("\n\n");
-      setJob(scoreRow.id, { msg: `Scoring all ${n} calls together... ${el()}` });
-      const j = await scoreText(text, meta0, params, mcfg, { combined: { count: n, files: names } });
-      const dsum = list.reduce((x, f) => x + (dur[fkey(f)] > 0 ? Math.round(dur[fkey(f)]) : 0), 0);
-      const talk = {}; parts.forEach((pp) => { if (pp && pp.talk) Object.entries(pp.talk).forEach(([k, v]) => { talk[k] = (talk[k] || 0) + v; }); });
-      const meta = { ...meta0, durationSec: dsum || null, continued: !!meta0.dropped, talk: Object.keys(talk).length ? talk : null };
-      const r = composeAudit({ res: j.result, ag: agt, file: `${n} calls combined`, meta, params, mcfg, transcript: j.transcript, ts: nextTs(), date: new Date().toLocaleString("en-GB") });
+      // every call is scored on its own; the combined audit shows each call's score and their average
+      const perCall = [];
+      for (let i = 0; i < n; i++) {
+        setJob(scoreRow.id, { msg: `Scoring call ${i + 1} of ${n}... ${el()}` });
+        const mi = { ...meta0, dropped: !!meta0.dropped && i < n - 1, continued: true, durationSec: dur[fkey(list[i])] > 0 ? Math.round(dur[fkey(list[i])]) : null, talk: parts[i].talk || null };
+        const ji = await scoreText(parts[i].transcript, mi, params, mcfg, i > 0 ? { forceFollowup: true } : undefined);
+        perCall.push({ file: names[i], a: composeAudit({ res: ji.result, ag: agt, file: names[i], meta: mi, params, mcfg: i > 0 ? { ...mcfg, delayOn: false } : mcfg, transcript: ji.transcript, ts: nextTs(), date: new Date().toLocaleString("en-GB") }) });
+      }
+      const r = mergeCallAudits(perCall, { file: `${n} calls combined`, ts: nextTs(), date: new Date().toLocaleString("en-GB"), continued: !!meta0.dropped || undefined });
       const audioIds = [];
       r.clips = [];
       parts.forEach((p, i) => {
@@ -152,12 +156,13 @@ export default function AuditPage() {
         audioIds.push(p.sj.id);
       });
       setJob(scoreRow.id, { msg: "Saving..." });
-      const sr = await api("/api/store", { method: "POST", body: JSON.stringify({ action: "audit", audit: r, transcript: j.transcript, audioIds }) });
+      const sr = await api("/api/store", { method: "POST", body: JSON.stringify({ action: "audit", audit: r, transcript: text, audioIds }) });
       const sv = await safeJson(sr);
       if (!sr.ok) throw new Error(sv.error || "Could not save the audit");
       const saved = sv.audit;
-      addMine({ ...saved, transcript: j.transcript });
-      setJob(scoreRow.id, { msg: `Done in ${el()} - one combined audit of ${n} calls${r.followup ? ` (this customer had ${r.followup.n - 1} earlier)` : ""}`, done: true, score: saved.total, ts: saved.ts });
+      addMine({ ...saved, transcript: text });
+      rows.forEach((row, i) => { if (perCall[i]) setJob(row.id, { msg: `Call ${i + 1} scored ${perCall[i].a.total}%`, done: true, score: perCall[i].a.total, ts: saved.ts }); });
+      setJob(scoreRow.id, { msg: `Done in ${el()} - ${n} calls scored separately, the audit shows the average${saved.followup ? ` (this customer had ${saved.followup.n - 1} earlier)` : ""}`, done: true, score: saved.total, ts: saved.ts });
       if (mcfg.auto) {
         api("/api/notify", { method: "POST", body: JSON.stringify({ audit: saved, mode: "all" }) })
           .then(async (nr) => { const nj = await safeJson(nr); patchMine(saved.ts, nr.ok ? { mail: nj.mail, tasks: nj.tasks } : { mail: { err: nj.error || "Email failed" } }); })
@@ -185,7 +190,7 @@ export default function AuditPage() {
       await processCombined(list, init, meta, ag, S.params, S.mcfg);
     } else {
       let idx = 0;
-      const worker = async () => { while (idx < list.length) { const i = idx++; await processOne(list[i], init[i].id, meta, ag, S.params, S.mcfg); } };
+      const worker = async () => { while (idx < list.length) { const i = idx++; await processOne(list[i], init[i].id, { ...meta, src: srcMap[fkey(list[i])] || src }, ag, S.params, S.mcfg); } };
       await Promise.all(Array.from({ length: Math.min(POOL, list.length) }, worker));
     }
     setBusy(false); setFiles([]); setFileKey((k) => k + 1); setCustomer(""); setContactId(""); setDropped(false); setDropNote("");
@@ -240,10 +245,11 @@ export default function AuditPage() {
                 <div className="fb" key={k + i}>
                   <div className="fbh"><b title={f.name}>{f.name}</b><span className="tag own">{d == null ? "reading..." : d > 0 ? fmtDur(d) + " min" : "length unknown"}</span><span className="muted" style={{ fontSize: 12 }}>{(f.size / 1048576).toFixed(1)} MB</span>{!busy && <button className="g" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => setFiles(files.filter((_, j) => j !== i))}>Remove</button>}</div>
                   {urls.current[k] ? <audio controls preload="metadata" src={urls.current[k]} style={{ width: "100%" }} /> : null}
+                  {files.length > 1 && !dropped && <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}><span className="muted" style={{ fontWeight: 600 }}>Call source:</span><select value={srcMap[k] || src} onChange={(e) => setSrcMap((m) => ({ ...m, [k]: e.target.value }))} disabled={busy} style={{ padding: "4px 10px", fontSize: 13, borderRadius: 8 }}>{SRCS.map((x) => <option key={x}>{x}</option>)}</select></div>}
                 </div>); })}
             </div>)}
           <div style={{ marginTop: 10 }}><button disabled={busy || !files.length} onClick={run}>{busy ? "Running..." : `Run audit${files.length ? ` (${files.length} ${files.length === 1 ? "call" : "calls"})` : ""}`}</button>
-            {files.length > 1 && !dropped && <span className="muted" style={{ marginLeft: 10, fontSize: 13 }}>{POOL} calls run at the same time. All files get the customer details above.</span>}</div>
+            {files.length > 1 && !dropped && <span className="muted" style={{ marginLeft: 10, fontSize: 13 }}>{POOL} calls run at the same time. Customer details above apply to all - pick each call's source in its row.</span>}</div>
           {err && <p style={{ color: "var(--bad)" }}>{err}</p>}
         </div>
 
