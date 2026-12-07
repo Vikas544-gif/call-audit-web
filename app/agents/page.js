@@ -28,8 +28,11 @@ export default function AgentsPage() {
     const i = infoOf(amap, au[au.length - 1]);
     const pass = au.filter((h) => h.total >= passMark).length;
     const lastTwo = au.slice(-2);
+    const objT = au.reduce((x, h) => x + (h.objections || []).length, 0);
+    const objH = au.reduce((x, h) => x + (h.objections || []).filter((o) => o && o.handled).length, 0);
     return {
       a, info: i, lastAudit: au[au.length - 1], center: i.center, tl: i.tl, active: i.active, n: au.length,
+      objT, objPct: objT ? Math.round((objH / objT) * 100) : null,
       avg: rd(avg(au.map((h) => h.total)) || 0),
       pass, fail: au.length - pass,
       best: Math.max(...au.map((h) => h.total)),
@@ -72,7 +75,7 @@ export default function AgentsPage() {
         <div className="c" style={{ marginTop: 16 }}>
           <h3>All agents <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>click a row to see every call of that agent</span></h3>
           {!rows.length ? <div className="empty">No audits match these filters.</div> : (
-            <div className="sc"><table className="t"><thead><tr><th>#</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">TL</th><th>Audits</th><th>Avg score</th><th>Best</th><th>Pass</th><th>Fail</th><th>Pass rate</th><th>Last audit</th><th>Change</th><th>Recent scores</th><th className="noprint">Mail</th></tr></thead>
+            <div className="sc"><table className="t"><thead><tr><th>#</th><th className="l">Agent</th><th className="l">Centre</th><th className="l">TL</th><th>Audits</th><th>Avg score</th><th>Best</th><th>Pass</th><th>Fail</th><th>Pass rate</th><th title="Share of the customer objections this agent handled">Objections handled</th><th>Last audit</th><th>Change</th><th>Recent scores</th><th className="noprint">Mail</th></tr></thead>
               <tbody>{rows.map((r, i) => (
                 <tr key={r.a} className="rowlink" onClick={() => agentPop(r.a)}>
                   <td>{r.avg >= passMark ? i + 1 : <span className="muted" title={"Below the " + passMark + "% pass mark: no position"}>-</span>}</td>
@@ -85,6 +88,7 @@ export default function AgentsPage() {
                   <td><span className="tag on1">{r.pass}</span></td>
                   <td><span className="tag bad">{r.fail}</span></td>
                   <td><PassPill pass={r.pass} fail={r.fail} /></td>
+                  <td>{r.objPct == null ? <span className="muted">-</span> : <span style={{ fontWeight: 600, color: r.objPct >= 60 ? "var(--good)" : "var(--bad)" }}>{r.objPct}%</span>} <span className="muted" style={{ fontSize: 11 }}>{r.objT ? `(${r.objT})` : ""}</span></td>
                   <td>{dayOf(r.last)}</td>
                   <td>{r.delta == null ? <span className="muted">-</span> : <span style={{ color: r.delta > 0 ? "var(--good)" : r.delta < 0 ? "var(--bad)" : "var(--mute)", fontWeight: 600 }}>{r.delta > 0 ? "▲" : r.delta < 0 ? "▼" : "–"} {Math.abs(r.delta)}</span>}</td>
                   <td><Spark data={r.spark} weak={weak} /></td>
