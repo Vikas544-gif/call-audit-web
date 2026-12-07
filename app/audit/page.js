@@ -21,7 +21,6 @@ export default function AuditPage() {
   const [auditor, setAuditor] = useState("");
   const [callType, setCallType] = useState(CTYPES[0]), [src, setSrc] = useState(SRCS[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto"), [dropped, setDropped] = useState(false), [dropNote, setDropNote] = useState("");
   const [files, setFiles] = useState([]), [fileKey, setFileKey] = useState(0), [jobs, setJobs] = useState([]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const [combine, setCombine] = useState(true);
   const [mine, setMine] = useState([]), [cur, setCur] = useState(null), [drag, setDrag] = useState(false);
   const urls = useRef({}), [dur, setDur] = useState({}), [audioMap, setAudioMap] = useState({});
 
@@ -177,7 +176,7 @@ export default function AuditPage() {
     try { localStorage.setItem("caaud", aud); } catch {}
     if (!files.length) return;
     const meta = { customer, contactId, callType, src, strategy, cstatus, auditor: aud, dropped, dropNote: dropped ? dropNote.trim() : "" }, list = [...files];
-    const doComb = (combine || dropped) && list.length > 1;
+    const doComb = dropped && list.length > 1;
     const rowOf = (f, i) => ({ id: `${i}-${Date.now()}`, name: (doComb ? `Call ${i + 1}: ` : "") + f.name + (dur[fkey(f)] > 0 ? ` (${fmtDur(dur[fkey(f)])} min)` : ""), msg: "Waiting..." });
     const init = list.map(rowOf);
     if (doComb) init.push({ id: "comb-" + Date.now(), name: `Combined audit (one score for all ${list.length} calls)`, msg: "Waiting for the calls..." });
@@ -243,13 +242,8 @@ export default function AuditPage() {
                   {urls.current[k] ? <audio controls preload="metadata" src={urls.current[k]} style={{ width: "100%" }} /> : null}
                 </div>); })}
             </div>)}
-          {files.length > 1 && (
-            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 10, fontSize: 14, cursor: "pointer" }}>
-              <input type="checkbox" checked={combine} onChange={(e) => setCombine(e.target.checked)} disabled={busy} style={{ marginTop: 3 }} />
-              <span><b>One combined audit</b> - all calls are scored TOGETHER as one conversation (one score + one report). Best for several calls of the same customer: follow-up calls are understood in context, so a missing fresh greeting on a later call costs nothing. Every recording stays playable inside the audit. Calls are scored in the order listed above (top = first call).</span>
-            </label>)}
           <div style={{ marginTop: 10 }}><button disabled={busy || !files.length} onClick={run}>{busy ? "Running..." : `Run audit${files.length ? ` (${files.length} ${files.length === 1 ? "call" : "calls"})` : ""}`}</button>
-            {files.length > 1 && !combine && <span className="muted" style={{ marginLeft: 10, fontSize: 13 }}>{POOL} calls run at the same time. All files get the customer details above.</span>}</div>
+            {files.length > 1 && !dropped && <span className="muted" style={{ marginLeft: 10, fontSize: 13 }}>{POOL} calls run at the same time. All files get the customer details above.</span>}</div>
           {err && <p style={{ color: "var(--bad)" }}>{err}</p>}
         </div>
 
