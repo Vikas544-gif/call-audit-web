@@ -87,6 +87,7 @@ export default function CallsPage() {
           <span className="k">Audit {n}/{mine.length}</span>
           <span className="k dur" title="Call length">⏱ {h.durationSec ? fmtDur(h.durationSec) + " min" : "length n/a"}</span>
           {h.type ? <span className="k">{h.type}</span> : null}
+          {h.src ? <span className="k">{h.src}</span> : null}
           {h.outcome ? <span className={"k " + (h.outcome === "Likely Sale" ? "g" : h.outcome === "Lost" ? "r" : "a")}>{h.outcome}</span> : null}
           {h.incomplete && <span className="k r" title={h.incompleteReason || ""}>Call cut</span>}
           {h.followup && <span className="k p">Follow-up #{h.followup.n}</span>}
