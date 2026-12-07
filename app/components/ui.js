@@ -229,14 +229,16 @@ const At = ({ v }) => {
   const W = 20, act = seek.from === t, on = act && seek.playing;
   const pct = act ? Math.max(0, Math.min(100, ((seek.cur - t) / W) * 100)) : 0;
   const scrub = (e) => {
-    e.stopPropagation();
     const rc = e.currentTarget.getBoundingClientRect();
     if (rc.width) seek.nudge(t + Math.max(0, Math.min(1, (e.clientX - rc.left) / rc.width)) * W);
   };
   return (
-    <span className={"mini" + (act ? " on" : "")} onClick={(e) => { e.stopPropagation(); seek(t, t + W); }} title={on ? "Pause (bar pe click karke aage/peeche ja sakte ho)" : act ? "Resume wahi se jahan roka tha (bar pe click karke aage/peeche)" : "Play this moment"}>
+    <span className={"mini" + (act ? " on" : "")} onClick={(e) => { e.stopPropagation(); seek(t, t + W); }} title={on ? "Pause (line ko dabao ya ghumao aage/peeche ke liye)" : act ? "Resume wahi se jahan roka tha (line ko dabao ya ghumao aage/peeche)" : "Play this moment"}>
       <span className="mb">{on ? "⏸" : "▶"}</span>
-      {act && <span className="mw" onClick={scrub}><i style={{ width: pct + "%" }} /></span>}
+      {act && <span className="mw"
+        onPointerDown={(e) => { e.stopPropagation(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {} scrub(e); }}
+        onPointerMove={(e) => { if (e.buttons) { e.stopPropagation(); scrub(e); } }}
+        onClick={(e) => e.stopPropagation()}><i style={{ width: pct + "%" }} /></span>}
       <span className="mt">{act ? mmss(Math.max(t, Math.min(t + W, seek.cur))) + " / " + mmss(t + W) : v}</span>
     </span>
   );
