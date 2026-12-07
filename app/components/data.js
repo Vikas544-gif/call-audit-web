@@ -17,8 +17,7 @@ export const fmtDur = (sec) => {
   return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(x).padStart(2, "0");
 };
 export const pct = (v) => (v == null || isNaN(v) ? "-" : Math.round(v) + "%");
-export const fixA = (arr) => (Array.isArray(arr) ? arr : []).filter((a) => a && a.ts && a.rep).map((a) => ({ ...a, sc: a.sc || {}, mistakes: a.mistakes || [], mandatory: a.mandatory || [], tasks: a.tasks || [] }));
-export const mandScore = (a) => { const m = a.mandatory || []; return m.length ? (m.reduce((x, y) => x + (y.result === "yes" ? 1 : y.result === "partial" ? 0.5 : 0), 0) / m.length) * 100 : null; };
+export const fixA = (arr) => (Array.isArray(arr) ? arr : []).filter((a) => a && a.ts && a.rep).map((a) => ({ ...a, sc: a.sc || {}, mistakes: a.mistakes || [], tasks: a.tasks || [] }));
 
 export const getPass = () => { try { return localStorage.getItem("cap") || ""; } catch { return ""; } };
 export const setPass = (v) => { try { localStorage.setItem("cap", v); } catch {} };
