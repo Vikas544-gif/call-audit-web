@@ -34,8 +34,16 @@ export default function DashboardPage() {
   const wkData = by((h) => wkLbl(h.ts), (a, b) => a.t - b.t), tlData = by((h) => info(h).tl), tnData = by((h) => info(h).tenure, (a, b) => ti(a.label) - ti(b.label));
   const stData = by((h) => h.cstatus), ctData = by((h) => h.type), srcData = by((h) => h.src || "Not marked"), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
   const objMap = {};
-  list.forEach((h) => (h.objections || []).forEach((o) => { const k = String((o && (o.catalog || o.objection)) || "").trim(); if (k) objMap[k] = (objMap[k] || 0) + 1; }));
-  const objData = Object.entries(objMap).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([label, n]) => ({ label, n }));
+  list.forEach((h) => (h.objections || []).forEach((o) => {
+    const k = String((o && (o.catalog || o.objection)) || "").trim();
+    if (!k) return;
+    const e = objMap[k] = objMap[k] || { n: 0, agents: {} };
+    e.n++;
+    const a = h.rep || "-";
+    const g = e.agents[a] = e.agents[a] || { n: 0, h: 0 };
+    g.n++; if (o.handled) g.h++;
+  }));
+  const objData = Object.entries(objMap).sort((a, b) => b[1].n - a[1].n).slice(0, 12).map(([label, e]) => ({ label, n: e.n, agents: Object.entries(e.agents).map(([a, g]) => ({ a, n: g.n, h: g.h, pct: g.n ? Math.round((g.h / g.n) * 100) : 0 })).sort((x, y) => y.n - x.n || x.a.localeCompare(y.a)) }));
   const pw = params.map((p) => { const a = list.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? Math.round(avg(a)) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
   const bodTot = list.reduce((x, h) => x + bodN(h), 0), bodAud = list.filter((h) => bodN(h) > 0);
   const ownCount = { Trainer: 0, TL: 0 }; let needF = 0;
@@ -49,7 +57,7 @@ export default function DashboardPage() {
   const board = uniq(rows.map((r) => r.center)).map((c) => ({ center: c, tls: uniq(rows.filter((r) => r.center === c).map((r) => r.tl)).map((t) => ({ tl: t, agents: rows.filter((r) => r.center === c && r.tl === t).sort((a, b) => a.tot - b.tot) })) }));
   const openAgent = (name) => { F.apply({ fa: [name] }); window.location.href = "/calls"; };
   const passMark = mcfg.passPct == null ? 70 : mcfg.passPct;
-  const [pop, setPop] = useState(null), [ad, setAd] = useState(null);
+  const [pop, setPop] = useState(null), [ad, setAd] = useState(null), [objX, setObjX] = useState(null);
   const dayT = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + ", " + new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   const openCall = (h) => { F.apply({ fa: [h.rep] }); window.location.href = "/calls?ts=" + h.ts; };
   // one agent: the last call and, for every parameter, how it scored on that call against the agent's average
@@ -136,7 +144,7 @@ export default function DashboardPage() {
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Call source (Mobile / Equeconnect)</h4><MixBar data={srcData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Strategy used</h4><MixBar data={sgData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Change since the last call</h4><MixBar data={imData} /></div>
-          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop("Calls with objections", list.filter((h) => (h.objections || []).length)); }}><h4>Client objections - most asked</h4>{objData.length ? <div>{objData.map((d) => <div key={d.label} className="hb"><label title={d.label}>{d.label}</label><i><s style={{ width: `${Math.round((d.n / objData[0].n) * 100)}%` }} /></i><b>{d.n}</b></div>)}</div> : <div className="empty">No objections captured yet. New audits tag them from the catalog.</div>}</div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop("Calls with objections", list.filter((h) => (h.objections || []).length)); }}><h4>Client objections - most asked</h4>{objData.length ? <div>{objData.map((d) => <div key={d.label}><div className="hb click" role="button" title="Tap to see how each agent answered this objection" onClick={(e) => { e.stopPropagation(); setObjX(objX === d.label ? null : d.label); }}><label title={d.label}>{d.label}</label><i><s style={{ width: `${Math.round((d.n / objData[0].n) * 100)}%` }} /></i><b>{d.n}</b><span style={{ marginLeft: 6, fontSize: 11, opacity: 0.6 }}>{objX === d.label ? "\u25B2" : "\u25BC"}</span></div>{objX === d.label && <div style={{ margin: "2px 0 8px 10px", fontSize: 12 }}>{d.agents.map((g) => <div key={g.a} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.a}</span><b>{g.pct}% answered ({g.h}/{g.n})</b></div>)}</div>}</div>)}</div> : <div className="empty">No objections captured yet. New audits tag them from the catalog.</div>}</div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Follow-up status</h4><MixBar data={[{ label: "Done", n: lt.length - pending }, { label: "Pending", n: pending }].filter((x) => x.n)} /></div>
         </div>
 
