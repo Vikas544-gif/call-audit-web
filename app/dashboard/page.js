@@ -4,7 +4,7 @@ import { useStore, dl, colr, heat, rd, avg, uniq, wkLbl, pct, TENURES } from "..
 import { Gate, AdminNav, Combo, MixBar, Drill, Modal } from "../components/ui";
 import { FilterBar, useFilters } from "../components/filters";
 import { infoOf } from "../../lib/filters";
-import { weakParams, ownerOf, notScored, bodN } from "../../lib/defaults";
+import { weakParams, ownerOf, notScored, bodN, DEFAULT_OBJS } from "../../lib/defaults";
 
 const shortWk = (l) => String(l).replace(/^Week\s*/i, "W").replace(/\s+/, " ");
 
@@ -33,17 +33,43 @@ export default function DashboardPage() {
   const ti = (l) => { const i = TENURES.indexOf(l); return i < 0 ? 99 : i; };
   const wkData = by((h) => wkLbl(h.ts), (a, b) => a.t - b.t), tlData = by((h) => info(h).tl), tnData = by((h) => info(h).tenure, (a, b) => ti(a.label) - ti(b.label));
   const stData = by((h) => h.cstatus), ctData = by((h) => h.type), srcData = by((h) => h.src || "Not marked"), sgData = by((h) => h.strategy), imData = by((h) => h.cmp && h.cmp.status);
-  const objMap = {};
+  // group objections: exact catalog lines stay as-is; free-text lines from old audits are matched
+  // to the catalog by word overlap (with synonym and boilerplate normalization), the rest merge with look-alikes
+  const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const STOPW = new Set(("i m the a an to is am are was were me my not no in on of and or do does can could will would have has had it this that for you your about be been so if but at by he she we they them his her customer client prospect investor mentioned asks asked wanted wants want felt feel feels raised raise says said say told tell currently right now due just also really very much more most some any").split(" "));
+  const SYN = { fees: "fee", charge: "fee", charges: "fee", cost: "fee", price: "fee", pricing: "fee", prices: "fee", guarantee: "guarantee", guaranteed: "guarantee", assured: "guarantee", assurance: "guarantee", fraud: "fraud", frauds: "fraud", scam: "fraud", scams: "fraud", fake: "fraud", duplicate: "fraud", genuine: "trust", genuineness: "trust", trust: "trust", credible: "trust", credibility: "trust", sebi: "sebi", registered: "sebi", registration: "sebi", fund: "funds", funds: "funds", capital: "funds", money: "funds", lumpsum: "funds", lump: "funds", installment: "installment", installments: "installment", emi: "installment", market: "market", markets: "market", crash: "market", recession: "market", volatile: "market", volatility: "market", demo: "demo", trial: "demo", website: "website", site: "website", returns: "returns", return: "returns", profit: "returns", profits: "returns", busy: "busy", later: "later", postpone: "later", loss: "loss", losses: "loss", losing: "loss", lost: "loss", documents: "docs", document: "docs", agreement: "docs", writing: "docs", papers: "docs", paperwork: "docs", cancel: "cancel", cancellation: "cancel", refund: "refund", stocks: "stocks", stock: "stocks", shares: "stocks", equity: "stocks", equities: "stocks", tips: "tips", trades: "trades", trading: "trading", research: "research", review: "review", check: "review", verify: "review", compounding: "compounding", dividend: "dividend", bonus: "bonus", inflation: "inflation", ipo: "ipo", bitcoin: "crypto", cryptocurrency: "crypto", crypto: "crypto", broker: "broker", brokers: "broker", pay: "pay", paying: "pay", payment: "pay", payments: "pay", paid: "pay", high: "high", higher: "high", expensive: "high" };
+  const toks = (s) => new Set(normT(s).split(" ").filter((w) => w && !STOPW.has(w)).map((w) => SYN[w] || w));
+  const sim = (A, B) => { if (!A.size || !B.size) return 0; let i = 0; A.forEach((t) => { if (B.has(t)) i++; }); return i / (A.size + B.size - i); };
+  const catLines = String(mcfg.objs == null ? DEFAULT_OBJS : mcfg.objs).split("\n").map((x) => x.trim()).filter(Boolean);
+  const catToks = catLines.map((c) => toks(c));
+  const objGroups = [];
   list.forEach((h) => (h.objections || []).forEach((o) => {
-    const k = String((o && (o.catalog || o.objection)) || "").trim();
-    if (!k) return;
-    const e = objMap[k] = objMap[k] || { n: 0, agents: {} };
-    e.n++;
+    const cat = String((o && o.catalog) || "").trim();
+    const raw = String(cat || (o && o.objection) || "").trim();
+    if (!raw) return;
+    let label;
+    if (cat) label = catLines.find((c) => normT(c) === normT(cat)) || cat;
+    else {
+      const tk = toks(raw);
+      let best = -1, bestS = 0;
+      catToks.forEach((ct, i) => { const s = sim(tk, ct); if (s > bestS) { bestS = s; best = i; } });
+      if (bestS >= 0.33) label = catLines[best];
+      else {
+        const g = objGroups.find((g2) => !g2.cat && sim(toks(g2.label), tk) >= 0.5);
+        label = g ? g.label : raw;
+      }
+    }
+    let grp = objGroups.find((g2) => g2.label === label);
+    if (!grp) { grp = { label, cat: !!cat || catLines.some((c) => c === label), n: 0, h: 0, agents: {} }; objGroups.push(grp); }
+    grp.n++; if (o.handled) grp.h++;
     const a = h.rep || "-";
-    const g = e.agents[a] = e.agents[a] || { n: 0, h: 0 };
-    g.n++; if (o.handled) g.h++;
+    const ag = grp.agents[a] = grp.agents[a] || { n: 0, h: 0 };
+    ag.n++; if (o.handled) ag.h++;
   }));
-  const objData = Object.entries(objMap).sort((a, b) => b[1].n - a[1].n).slice(0, 12).map(([label, e]) => ({ label, n: e.n, agents: Object.entries(e.agents).map(([a, g]) => ({ a, n: g.n, h: g.h, pct: g.n ? Math.round((g.h / g.n) * 100) : 0 })).sort((x, y) => y.n - x.n || x.a.localeCompare(y.a)) }));
+  const pctTier = (p) => (p >= 70 ? "on1" : p >= 40 ? "warn1" : "bad");
+  const pctColor = (p) => (p >= 70 ? "var(--good)" : p >= 40 ? "var(--warn)" : "var(--bad)");
+  const objData = objGroups.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label)).slice(0, 10).map((g) => ({ label: g.label, n: g.n, pct: g.n ? Math.round((g.h / g.n) * 100) : 0, agents: Object.entries(g.agents).map(([a, x]) => ({ a, n: x.n, h: x.h, pct: x.n ? Math.round((x.h / x.n) * 100) : 0 })).sort((x, y) => y.n - x.n || x.a.localeCompare(y.a)) }));
+  const objTot = { n: objGroups.reduce((x, g) => x + g.n, 0), groups: objGroups.length, pct: (() => { const n = objGroups.reduce((x, g) => x + g.n, 0), h = objGroups.reduce((x, g) => x + g.h, 0); return n ? Math.round((h / n) * 100) : 0; })() };
   const pw = params.map((p) => { const a = list.filter((h) => h.sc[p.label] && h.sc[p.label].max).map((h) => (h.sc[p.label].s / h.sc[p.label].max) * 100); return { label: p.label, v: a.length ? Math.round(avg(a)) : null }; }).filter((x) => x.v != null).sort((a, b) => a.v - b.v);
   const bodTot = list.reduce((x, h) => x + bodN(h), 0), bodAud = list.filter((h) => bodN(h) > 0);
   const ownCount = { Trainer: 0, TL: 0 }; let needF = 0;
@@ -142,7 +168,7 @@ export default function DashboardPage() {
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Call source (Mobile / Equeconnect)</h4><MixBar data={srcData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Strategy used</h4><MixBar data={sgData} /></div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Change since the last call</h4><MixBar data={imData} /></div>
-          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop("Calls with objections", list.filter((h) => (h.objections || []).length)); }}><h4>Client objections - most asked</h4>{objData.length ? <div>{objData.map((d) => <div key={d.label}><div className="hb click" role="button" title="Tap to see how each agent answered this objection" onClick={(e) => { e.stopPropagation(); setObjX(objX === d.label ? null : d.label); }}><label title={d.label}>{d.label}</label><i><s style={{ width: `${Math.round((d.n / objData[0].n) * 100)}%` }} /></i><b>{d.n}</b><span style={{ marginLeft: 6, fontSize: 11, opacity: 0.6 }}>{objX === d.label ? "\u25B2" : "\u25BC"}</span></div>{objX === d.label && <div style={{ margin: "2px 0 8px 10px", fontSize: 12 }}>{d.agents.map((g) => <div key={g.a} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.a}</span><b>{g.pct}% answered ({g.h}/{g.n})</b></div>)}</div>}</div>)}</div> : <div className="empty">No objections captured yet. New audits tag them from the catalog.</div>}</div>
+          <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop("Calls with objections", list.filter((h) => (h.objections || []).length)); }}><h4>Client objections - most asked</h4>{objData.length ? <div><div className="obsum"><div><b>{objTot.n}</b><span>raised</span></div><div><b>{objTot.groups}</b><span>distinct</span></div><div><b style={{ color: pctColor(objTot.pct) }}>{objTot.pct}%</b><span>answered</span></div></div>{objData.map((d, i) => <div key={d.label}><div className="obr click" role="button" title="Tap to see how each agent answered this objection" onClick={(e) => { e.stopPropagation(); setObjX(objX === d.label ? null : d.label); }}><span className={"rk" + (i === 0 ? " first" : "")}>{i + 1}</span><label title={d.label}>{d.label}</label><i><s style={{ width: `${Math.round((d.n / objData[0].n) * 100)}%` }} /></i><b>{d.n}</b><span className={"tag " + pctTier(d.pct)} title="Share answered well across all agents">{d.pct}%</span><span style={{ fontSize: 11, opacity: 0.6 }}>{objX === d.label ? "\u25B2" : "\u25BC"}</span></div>{objX === d.label && <div style={{ margin: "1px 0 8px 30px" }}>{d.agents.map((g) => <div key={g.a} className="obag"><span className="nm">{g.a}</span><i><s style={{ width: `${g.pct}%`, background: pctColor(g.pct) }} /></i><b>{g.pct}% ({g.h}/{g.n})</b></div>)}</div>}</div>)}</div> : <div className="empty">No objections captured yet. New audits tag them from the catalog.</div>}</div>
           <div className="ch click" onClick={(e) => { if (e.target.closest("button,a")) return; allPop(e.currentTarget.querySelector("h4").textContent, list); }}><h4>Follow-up status</h4><MixBar data={[{ label: "Done", n: lt.length - pending }, { label: "Pending", n: pending }].filter((x) => x.n)} /></div>
         </div>
 
