@@ -44,7 +44,7 @@ Return ONLY valid JSON (no markdown) in exactly this shape:
 "mistakes":[{"parameter":"exact parameter name from the list","mistake":"","at":"mm:ss","quote":"","fix":"what to say instead"}],
 "aiMistakes":[{"category":"short label","severity":"High"|"Medium"|"Low","mistake":"","at":"mm:ss","quote":"","why":"why it hurts the sale or the customer","fix":""}],
 "flags":[{"issue":"compliance problem","severity":"High"|"Medium"|"Low","at":"mm:ss","quote":"","fix":""}],
-"strengths":[""],"objections":[{"objection":"","catalog":"the exact catalog line this matches, or empty","handled":true,"better":""}],"missed":[""],"tips":[""]}
+"strengths":[""],"objections":[{"objection":"","catalog":"the exact catalog line this matches, or empty","handled":true,"quote":"the customer's exact words when raising it, short","reply":"what the agent answered, a short quote, empty if not handled","better":""}],"missed":[""],"tips":[""]}
 "refusals" = every parameter whose topic the CUSTOMER himself refused, declined or deferred (for example "website pe nahi aa sakta", "mujhe website jamega hi nahi", "baad me dekhte hain"), with his exact words. Such a parameter must be "BOD" in "scores" (also when the agent tried to persuade him). Empty list if the customer refused nothing.
 Limits: at most 8 mistakes, 8 aiMistakes, 5 flags, 4 strengths, 10 objections, 4 missed, 5 tips. Every catalog objection the customer raised must appear in "objections" even if that means using all 10.
 Every parameter that scores below 60% of its max (not the BOD ones) must have at least one entry in "mistakes" with that parameter's name.
@@ -289,7 +289,7 @@ async function finalizeJob(id, job, result) {
 export async function POST(req) {
   if (!roleOf(req)) return Response.json({ error: "locked" }, { status: 401 });
   try {
-    const { transcript, callType, params, objs, customer, contactId, combined, dropped, dropNote, durationSec } = await req.json();
+    const { transcript, callType, params, objs, customer, contactId, combined, dropped, dropNote, durationSec, forceFollowup } = await req.json();
     if (!transcript || transcript.length < 40) throw new Error("The call script is empty");
     const plist = Array.isArray(params) && params.length ? params : [{ label: "OVERALL", max: 10 }];
     const olist = Array.isArray(objs) ? objs.map((o) => String(o).trim()).filter(Boolean).slice(0, 150) : [];
@@ -301,7 +301,9 @@ export async function POST(req) {
     // context and must not expect a fresh greeting/introduction (the relationship already exists)
     const prev = await prevCalls(customer, contactId);
     const followup = prev.length ? { n: prev.length + 1, prev: prev.map((a) => ({ ts: a.ts, date: (a.date || "").split(",")[0], total: a.total, outcome: a.outcome || "" })) } : null;
-    const fu = !prev.length ? "" : `
+    const fu = !prev.length && !forceFollowup ? "" : !prev.length ? `
+IMPORTANT - THIS IS A FOLLOW-UP CALL BETWEEN THE SAME AGENT AND THE SAME CUSTOMER (they have spoken before). Score every opening/greeting/introduction parameter for a FOLLOW-UP call: a short warm reconnect earns full marks. Never expect a fresh self-introduction or company introduction, and never list a missing fresh opening as a mistake.
+` : `
 IMPORTANT - THIS IS FOLLOW-UP CALL #${prev.length + 1} TO THE SAME CUSTOMER. Earlier call(s) with them:
 ${prev.map((a, i) => `${i + 1}. ${(a.date || "").split(",")[0]}: score ${a.total}%, outcome ${a.outcome || "-"}. Summary: ${String(a.summary || "").replace(/\s+/g, " ").slice(0, 300)}`).join("\n")}
 The agent and the customer already know each other. Score every opening/greeting/introduction parameter for a FOLLOW-UP call: a short warm reconnect earns full marks. Never expect a fresh self-introduction or company introduction, and never list a missing fresh opening as a mistake.
