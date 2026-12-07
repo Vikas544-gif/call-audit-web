@@ -77,7 +77,8 @@ export default function DashboardPage() {
             {pw.length > 0 && <p className="hero-s">Weakest parameter is {pw[0].label} at {pw[0].v}%. Strongest is {pw[pw.length - 1].label} at {pw[pw.length - 1].v}%.</p>}
           </div>
           <div className="hero-pulse" role="img" aria-label="Average score by week">
-            {pulse.length ? pulse.map((p) => <div key={p.label} className="pb"><b>{Math.round(p.avg)}</b><i style={{ height: Math.max(6, Math.round(p.avg * 1.45)) }} /><span>{shortWk(p.label)}</span></div>) : <span style={{ opacity: 0.75, fontSize: 14 }}>No weekly data yet</span>}
+            {pulse.length ? pulse.map((p, i) => { const d = i > 0 ? Math.round(p.avg - pulse[i - 1].avg) : null; return (
+              <div key={p.label} className="pb"><b>{Math.round(p.avg)}%</b><i style={{ height: Math.max(6, Math.round(p.avg * 1.45)) }} /><span className="pbn">{p.n} audit{p.n === 1 ? "" : "s"}</span>{d != null && <em className={"pbd " + (d >= 0 ? "up" : "dn")} title={"Average score vs the previous week: " + (d >= 0 ? "+" : "-") + Math.abs(d) + " points"}>{d >= 0 ? "▲" : "▼"} {Math.abs(d)}</em>}<span>{shortWk(p.label)}</span></div>); }) : <span style={{ opacity: 0.75, fontSize: 14 }}>No weekly data yet</span>}
           </div>
           <div className="hero-stats">
             <div className="click" onClick={() => allPop("All audits in view", list)}><b>{list.length}</b><span>Audits{nsN > 0 ? ` (+${nsN} not scored)` : ""}</span></div>

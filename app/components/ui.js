@@ -83,7 +83,7 @@ const LC = { "Interested": "#14825f", "Follow-up": "#3346c8", "Not Interested": 
 const dcol = (label, i) => LC[label] || PAL[i % PAL.length];
 export function Combo({ data }) {
   if (!data.length) return <div className="empty">No data</div>;
-  const W = 440, H = 230, T = 26, B = 34, X = 14, n = data.length, sw = (W - 2 * X) / n, bw = Math.min(54, sw * 0.58);
+  const W = 440, H = 230, T = 26, B = 46, X = 14, n = data.length, sw = (W - 2 * X) / n, bw = Math.min(54, sw * 0.58);
   const mx = Math.max(...data.map((d) => d.n)) || 1, vs = data.map((d) => d.avg);
   const lo = Math.max(0, Math.floor((Math.min(...vs) - 10) / 5) * 5), hi = Math.min(100, Math.ceil((Math.max(...vs) + 4) / 5) * 5);
   const cx = (i) => X + (i + 0.5) * sw, by = (v) => H - B - (v / mx) * (H - B - T - 46), ly = (v) => H - B - ((v - lo) / (hi - lo || 1)) * (H - B - T - 10);
@@ -92,11 +92,12 @@ export function Combo({ data }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto" }} role="img" aria-label="Audits and average score">
       <line x1={X} x2={W - X} y1={H - B} y2={H - B} style={{ stroke: "var(--line)" }} />
-      {data.map((p, i) => { const h = H - B - by(p.n), inside = h >= 22; return (
+      {data.map((p, i) => { const h = H - B - by(p.n), inside = h >= 22, dl = i > 0 ? Math.round(p.avg - data[i - 1].avg) : null; return (
         <g key={i}>
           <rect x={cx(i) - bw / 2} y={by(p.n)} width={bw} height={h} rx="3" style={{ fill: "var(--accent)", opacity: 0.88 }} />
           <text x={cx(i)} y={inside ? H - B - 7 : by(p.n) - 5} textAnchor="middle" fontSize="12" fontWeight="600" style={{ fill: inside ? "#fff" : "var(--text)" }}>{p.n}</text>
-          <text className="ct2" x={cx(i)} y={H - 13} textAnchor="middle" fontSize="11.5">{p.label.length > 13 ? p.label.slice(0, 12) + "…" : p.label}</text>
+          <text className="ct2" x={cx(i)} y={H - 22} textAnchor="middle" fontSize="11.5">{p.label.length > 13 ? p.label.slice(0, 12) + "…" : p.label}</text>
+          {dl != null && <text x={cx(i)} y={H - 7} textAnchor="middle" fontSize="10.5" fontWeight="700" style={{ fill: dl >= 0 ? "#14825f" : "#c73a2e" }}>{dl >= 0 ? "▲" : "▼"} {Math.abs(dl)}</text>}
         </g>); })}
       {n > 1 && <path d={d} fill="none" stroke="#c9890f" strokeWidth="2.2" />}
       {data.map((p, i) => <g key={"l" + i}><circle cx={cx(i)} cy={ly(p.avg)} r="3.6" fill="#c9890f" stroke="var(--card)" strokeWidth="1.5" /><text className="ct halo" x={cx(i)} y={ly(p.avg) - 9} textAnchor="middle" fontSize="11.5" fontWeight="600" strokeWidth="3" paintOrder="stroke">{Math.round(p.avg)}%</text></g>)}
@@ -633,3 +634,4 @@ export function Drill({ pop, onClose, info, params, weakPct, passMark = 70, task
     </Modal>
   );
                                                                                                                                                                  }
+
