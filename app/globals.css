@@ -454,6 +454,25 @@ input,select,textarea{border-radius:12px}
 /* hbars rows */
 .hb.click{border-radius:8px;padding:3px 6px;margin:0 -6px;transition:background .15s}
 .hb.click:hover{background:color-mix(in srgb,var(--c1) 8%,transparent)}
+.hb.objl{grid-template-columns:minmax(110px,1fr) 0.9fr 40px;align-items:start}
+.hb.objl label{text-align:left;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3;padding-top:1px}
+.obsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0 10px}
+.obsum>div{background:var(--soft);border-radius:10px;padding:7px 6px;text-align:center}
+.obsum b{display:block;font-size:17px}
+.obsum span{font-size:11px;color:var(--mute)}
+.obr{display:grid;grid-template-columns:24px minmax(130px,1.15fr) 1fr 26px 48px 14px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.obr .rk{width:21px;height:21px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:var(--soft);color:var(--mute)}
+.obr .rk.first{background:var(--accent);color:#fff}
+.obr label{font-weight:500;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;overflow:hidden}
+.obr i{height:9px;background:var(--soft);border-radius:5px;overflow:hidden}
+.obr s{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 45%,#fff))}
+.obr>b{text-align:right}
+.obr .tag{margin:0;font-size:11px}
+.obag{display:flex;align-items:center;gap:8px;padding:2px 0;font-size:12px}
+.obag .nm{min-width:100px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.obag i{flex:1;height:6px;background:var(--soft);border-radius:4px;overflow:hidden;max-width:110px}
+.obag s{display:block;height:100%;border-radius:4px}
+.obag b{margin-left:auto}
 /* premium centre cards */
 .pcard{background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--c1) 20%,var(--line));border-radius:22px;padding:20px 22px;position:relative;overflow:hidden;box-shadow:0 14px 38px -16px color-mix(in srgb,var(--c1) 45%,transparent);transition:transform .2s,box-shadow .2s}
 .pcard::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3),var(--c4))}
