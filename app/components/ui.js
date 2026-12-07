@@ -333,7 +333,6 @@ function CallTimeline({ r, text, audio, title, sub }) {
 
 const L = ({ items }) => <ul style={{ margin: 0, paddingLeft: 20 }}>{(items || []).map((x, i) => <li key={i}>{x}</li>)}</ul>;
 const H3 = ({ children }) => <h3 style={{ marginTop: 0 }}>{children}</h3>;
-const resTag = { yes: "on1", partial: "warn1", no: "bad" };
 
 // one recording of a combined audit: its own player and its own timeline (signed link fetched when the detail opens)
 function ClipPlayer({ c, i, r, text }) {
@@ -440,7 +439,6 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
   const talkShare = r.talk || talkFromScript(scriptText);
   const weak = weakParams(r, params, weakPct);
   const mine = (r.tasks || []).map((t) => ({ ...t, ...(taskMap[t.id] || {}) }));
-  const mand = r.mandatory || [];
   const mail = r.mail || {};
   const [draftOpen, setDraftOpen] = useState(false);
   const err = [mail.agentErr, mail.trainerErr, mail.tlErr, mail.err].filter(Boolean);
@@ -528,8 +526,6 @@ export function Detail({ r, info, params, weakPct, taskMap, onSend, busy, script
         {(r.mistakes || []).map((m, i) => <div className="f" key={i}><b>{m.mistake}</b>{m.parameter && <span className="tag own" style={{ marginLeft: 8, fontSize: 11 }}>{m.parameter}</span>}<At v={m.at} /><Unv v={m.verified} />{m.quote ? <div className="q">"{m.quote}"</div> : null}<div>Say it like this: {m.fix}</div></div>)}</div>
       {(r.aiMistakes || []).length > 0 && <div className="c"><H3>Other mistakes found by the AI <span className="muted" style={{ fontWeight: 600, fontSize: 13 }}>(not limited to the parameters)</span></H3>
         {r.aiMistakes.map((m, i) => <div className="f" key={i} style={{ borderLeftColor: m.severity === "High" ? "var(--bad)" : m.severity === "Low" ? "var(--mute)" : "var(--warn)" }}><b>{m.mistake}</b><span className="tag own" style={{ marginLeft: 8, fontSize: 11 }}>{m.category}</span><span className={"tag " + (m.severity === "High" ? "bad" : m.severity === "Low" ? "off1" : "warn1")} style={{ marginLeft: 6, fontSize: 11 }}>{m.severity}</span><At v={m.at} /><Unv v={m.verified} />{m.quote ? <div className="q">"{m.quote}"</div> : null}{m.why ? <div className="muted">{m.why}</div> : null}<div>Say it like this: {m.fix}</div></div>)}</div>}
-      {mand.length > 0 && <div className="c"><H3>Mandatory statements</H3>
-        {mand.map((m, i) => <div className="f" key={i} style={{ borderLeftColor: m.result === "yes" ? "var(--good)" : m.result === "partial" ? "var(--warn)" : "var(--bad)" }}><span className={"tag " + (resTag[m.result] || "off1")}>{m.result}</span> {m.statement}{m.evidence ? <div className="q">"{m.evidence}"</div> : null}</div>)}</div>}
       <div className="c"><H3>Compliance flags</H3>
         {!(r.flags || []).length && <span style={{ color: "var(--good)" }}>No major issues found.</span>}
         {(r.flags || []).map((f, i) => <div className="f" key={i}><b>{f.issue}</b> ({f.severity})<At v={f.at} /><Unv v={f.verified} /><div className="q">"{f.quote}"</div><div>Fix: {f.fix}</div></div>)}</div>
