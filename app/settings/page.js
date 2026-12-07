@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { useStore, dl, TENURES } from "../components/data";
 import { Gate, AdminNav } from "../components/ui";
 import OrgSettings from "../components/OrgSettings";
-import { DEFAULT_PARAMS, DEFAULT_MAND, DEFAULT_OBJS } from "../../lib/defaults";
+import { DEFAULT_PARAMS, DEFAULT_OBJS } from "../../lib/defaults";
 import { parseMapping } from "../../lib/mapping";
 import { norm, uniqClean } from "../../lib/filters";
 
@@ -180,13 +180,6 @@ export default function SettingsPage() {
             <label>Score taken off (% of the opening weightage)<input type="number" min="1" max="100" value={mcfg.delayPct == null ? 40 : mcfg.delayPct} onChange={(e) => S.saveCfg({ ...mcfg, delayPct: Math.min(100, Math.max(1, Number(e.target.value) || 40)) })} /></label>
             <label>Opening parameter<select value={mcfg.delayParam || "INTRODUCTION"} onChange={(e) => S.saveCfg({ ...mcfg, delayParam: e.target.value }, true)}>{params.map((p) => <option key={p.label}>{p.label}</option>)}</select></label>
           </div>
-        </div>
-
-        <div className="c">
-          <H3>Mandatory statements</H3>
-          <p className="muted" style={{ marginTop: 0 }}>One per line. Each one is checked yes / partial / no on every call.</p>
-          <textarea style={{ width: "100%", minHeight: 150, fontFamily: "ui-monospace,monospace", fontSize: 13 }} value={mcfg.mand} onChange={(e) => S.saveCfg({ ...mcfg, mand: e.target.value })} />
-          <div className="row"><button className="g" onClick={() => S.saveCfg({ ...mcfg, mand: DEFAULT_MAND }, true)}>Reset to default</button></div>
         </div>
 
         <div className="c">
