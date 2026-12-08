@@ -1,6 +1,7 @@
 import { configured, pipeline, roleOf, protectedApp, parse } from "../../../lib/db";
 import { cmpOf } from "../../../lib/cmp";
 import { del } from "@vercel/blob";
+import { createHash } from "crypto";
 import { parseEntry, purgeExpired, DAY } from "../../../lib/audio";
 import { MCFG, OWNERS_V, DEFAULT_PARAMS, applyOwners, notScored } from "../../../lib/defaults";
 
@@ -13,6 +14,16 @@ const KEYS = ["params3", "centers", "amap", "mcfg3", "auditors"];
 const CACHE_TTL = 8000;
 const cache = {};
 const bust = () => { Object.keys(cache).forEach((k) => { cache[k] = null; }); };
+
+// ETag: when nothing changed since the browser last asked, answer 304 (tiny) instead of resending all audits (~100 KB).
+// Same data, same page; only saves transfer. Vary on x-pass because admin and auditor get different bodies.
+const sendJson = (req, body) => {
+  const text = JSON.stringify(body);
+  const etag = '"' + createHash("sha1").update(text).digest("hex") + '"';
+  const h = { etag, "cache-control": "private, no-cache", vary: "x-pass" };
+  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: h });
+  return new Response(text, { headers: { ...h, "content-type": "application/json" } });
+};
 
 async function readCfg() {
   const [vals] = await pipeline([["MGET", ...KEYS]]);
@@ -34,7 +45,7 @@ export async function GET(req) {
   const scope = new URL(req.url).searchParams.get("scope");
   const ckey = (scope === "audit" ? "audit" : "full") + "|" + role;
   const hit = cache[ckey];
-  if (hit && Date.now() - hit.t < CACHE_TTL) return Response.json(hit.body);
+  if (hit && Date.now() - hit.t < CACHE_TTL) return sendJson(req, hit.body);
   try {
     if (scope === "audit") {
       const o = await readCfg();
@@ -43,7 +54,7 @@ export async function GET(req) {
       const mcfg3 = { auto: c.auto, weakPct: c.weakPct, calib: c.calib, objs: c.objs, delayOn: c.delayOn, delaySec: c.delaySec, delayPct: c.delayPct, delayParam: c.delayParam };
       const body = { configured: true, role, params3: o.params3, centers: o.centers, amap, mcfg3, auditors: o.auditors || [] };
       cache[ckey] = { t: Date.now(), body };
-      return Response.json(body);
+      return sendJson(req, body);
     }
     if (role !== "admin") return Response.json({ error: "admin only" }, { status: 403 });
     // audits and config are fetched at the same time (one wait instead of two)
@@ -53,7 +64,7 @@ export async function GET(req) {
     audits.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const body = { configured: true, role, protected: protectedApp(), audits, ...o };
     cache[ckey] = { t: Date.now(), body };
-    return Response.json(body);
+    return sendJson(req, body);
   } catch (e) {
     return Response.json({ error: e.message }, { status: 500 });
   }
