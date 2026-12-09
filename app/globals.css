@@ -10,7 +10,7 @@
 
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;font-family:"IBM Plex Sans","IBM Plex Sans Devanagari",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--paper);color:var(--text);font-variant-numeric:tabular-nums;line-height:1.5;font-size:15px;-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:"IBM Plex Sans","IBM Plex Sans Devanagari","Noto Sans Kannada","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Malayalam","Noto Sans Bengali","Noto Sans Gujarati","Noto Sans Gurmukhi","Noto Sans Oriya","Noto Naskh Arabic",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--paper);color:var(--text);font-variant-numeric:tabular-nums;line-height:1.5;font-size:15px;-webkit-font-smoothing:antialiased}
 a{color:inherit}
 h1,h2,h3,h4{font-weight:600;letter-spacing:-.01em}
 h2,.pgh h2{font-family:var(--display);font-weight:700;font-stretch:108%;letter-spacing:-.02em}
