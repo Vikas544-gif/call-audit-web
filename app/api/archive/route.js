@@ -32,8 +32,9 @@ export async function GET(req) {
     }
     return Response.json({ items });
   }
-  // 2. the admin page
-  if (roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
+  // 2. the admin page. The app always sends the x-pass header; a plain browser visit to this URL cannot,
+  // and another site cannot (no CORS). So the list is not readable just by opening the link.
+  if (!req.headers.has("x-pass") || roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
   const [flat] = await pipeline([["HGETALL", "archived"]]);
   const archived = [];
   for (let i = 1; i < (flat || []).length; i += 2) { const r = parse(flat[i]); if (r) archived.push({ key: flat[i - 1], ...r }); }
