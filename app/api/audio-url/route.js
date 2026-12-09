@@ -14,7 +14,7 @@ export async function GET(req) {
   // Recordings moved to Cloudflare are served straight from there: no Vercel compute,
   // no blob transfer. The player loads this URL directly, so range/seek stays native.
   const e = parseEntry(raw);
-  if (e && /^https:\/\/[a-z0-9-]+\.call-audio\.pages\.dev\//.test(e.url)) return Response.json({ url: e.url, direct: true });
+  if (e && /^https:\/\/([a-z0-9-]+\.)?call-audio\.pages\.dev\//.test(e.url)) return Response.json({ url: e.url, direct: true });
   const exp = Date.now() + 3600000;
   return Response.json({ url: `/api/audio?ts=${encodeURIComponent(ts)}&exp=${exp}&sig=${signAudio(ts, exp)}` });
 }
