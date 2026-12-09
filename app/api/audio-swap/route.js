@@ -28,7 +28,7 @@ export async function POST(req) {
     const b = await req.json();
     const ts = String(b.ts || "");
     const url = String(b.url || "");
-    if (!ts || !/^https:\/\/[a-z0-9.-]+\.public\.blob\.vercel-storage\.com\/.+/.test(url)) {
+    if (!ts || !/^https:\/\/([a-z0-9.-]+\.public\.blob\.vercel-storage\.com|call-audio\.pages\.dev)\/.+/.test(url)) {
       return Response.json({ error: "ts and a blob url are required" }, { status: 400 });
     }
     const [raw] = await pipeline([["HGET", "audio", ts]]);
