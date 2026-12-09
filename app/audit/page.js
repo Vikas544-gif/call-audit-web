@@ -19,7 +19,7 @@ export default function AuditPage() {
   const S = useStore("audit");
   const [agent, setAgent] = useState(""), [customer, setCustomer] = useState(""), [contactId, setContactId] = useState("");
   const [auditor, setAuditor] = useState("");
-  const [callType, setCallType] = useState(CTYPES[0]), [src, setSrc] = useState(SRCS[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto"), [dropped, setDropped] = useState(false), [dropNote, setDropNote] = useState("");
+  const [lang, setLang] = useState("auto"), [callType, setCallType] = useState(CTYPES[0]), [src, setSrc] = useState(SRCS[0]), [strategy, setStrategy] = useState("Auto"), [cstatus, setCstatus] = useState("Auto"), [dropped, setDropped] = useState(false), [dropNote, setDropNote] = useState("");
   const [files, setFiles] = useState([]), [fileKey, setFileKey] = useState(0), [jobs, setJobs] = useState([]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [mine, setMine] = useState([]), [cur, setCur] = useState(null), [drag, setDrag] = useState(false);
   const [srcMap, setSrcMap] = useState({});
@@ -60,9 +60,11 @@ export default function AuditPage() {
     setJob(id, { msg: "Uploading..." });
     const blob = await upload(`calls/${Date.now()}-${f.name}`, f, { access: "public", handleUploadUrl: "/api/upload", clientPayload: getPass() });
     setJob(id, { msg: "Transcribing... 0s" });
-    const st = await api("/api/transcribe", { method: "POST", body: JSON.stringify({ url: blob.url }) });
+    const st = await api("/api/transcribe", { method: "POST", body: JSON.stringify({ url: blob.url, lang }) });
     const sj = await safeJson(st);
     if (!st.ok) throw new Error(sj.error || "Could not start the transcription");
+    const lg = sj.lang ? ` (${String(sj.lang).toUpperCase()})` : "";
+    if (sj.lang) setJob(id, { msg: `Transcribing${lg}... 0s` });
     let transcript = null, kept = false, talk = null;
     for (let i = 0; i < 700 && !transcript; i++) {
       await sleep(i < 5 ? 1000 : i < 25 ? 2000 : 3000); // quick at first, then calmer (fewer server calls on long calls)
@@ -70,7 +72,7 @@ export default function AuditPage() {
       const pj = await safeJson(pr);
       if (!pr.ok) throw new Error(pj.error || "Transcription failed");
       if (pj.status === "error") throw new Error(pj.error || "Transcription failed");
-      if (pj.status === "completed") { transcript = pj.transcript; kept = !!pj.kept; talk = pj.talk || null; } else setJob(id, { msg: `Transcribing... ${el()}` });
+      if (pj.status === "completed") { transcript = pj.transcript; kept = !!pj.kept; talk = pj.talk || null; } else setJob(id, { msg: `Transcribing${lg}... ${el()}` });
     }
     if (!transcript) throw new Error("Transcription is taking too long");
     return { transcript, sj, kept, talk };
@@ -226,6 +228,8 @@ export default function AuditPage() {
             <label>Call source<select value={src} onChange={(e) => setSrc(e.target.value)}>{SRCS.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label>Strategy<select value={strategy} onChange={(e) => setStrategy(e.target.value)}><option value="Auto">Auto (AI decides)</option>{STRATS.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label>Call status<select value={cstatus} onChange={(e) => setCstatus(e.target.value)}><option value="Auto">Auto (AI decides)</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
+            <label>Call language<select value={lang} onChange={(e) => setLang(e.target.value)}><option value="auto">Auto (find it from the call)</option><option value="hi">Hindi</option><option value="en">English</option><option value="mr">Marathi</option><option value="ur">Urdu</option><option value="kn">Kannada</option><option value="ta">Tamil</option><option value="te">Telugu</option><option value="ml">Malayalam</option><option value="bn">Bengali</option><option value="gu">Gujarati</option><option value="pa">Punjabi</option><option value="or">Odia</option><option value="as">Assamese</option></select>
+              <span style={{ fontWeight: 500 }}>{lang === "auto" ? "Auto reads the language from the call. Hindi, English, Marathi and Urdu use the normal transcription." : "The call is transcribed in the language you pick."}</span></label>
             <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 8 }}>
               <label style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 600 }}><input type="checkbox" checked={dropped} onChange={(e) => setDropped(e.target.checked)} style={{ width: 17, height: 17, flex: "none", margin: 0 }} /> Call was cut? (optional) <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>The AI already checks this by itself from the call and gives BOD (benefit of doubt) only where the agent had no chance. Tick only to force it.</span></label>
               {dropped && <input type="text" value={dropNote} onChange={(e) => setDropNote(e.target.value)} placeholder="Short note (optional), e.g. customer line got cut after 2 minutes" />}
