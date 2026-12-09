@@ -191,8 +191,8 @@ export default function SettingsPage() {
 
         <div className="c">
           <H3>Scoring calibration</H3>
-          <p className="muted" style={{ marginTop: 0 }}>Make the AI scorer more lenient (+) or stricter (-). The shift is added to every parameter score as a % of that parameter's weightage, so the total moves by about the same number of points. Only new audits are affected.</p>
-          <div className="row" style={{ flexWrap: "nowrap" }}><span className="muted">Stricter</span><input type="range" min="-20" max="20" step="1" value={mcfg.calib || 0} onChange={(e) => S.saveCfg({ ...mcfg, calib: Number(e.target.value) })} /><span className="muted">More lenient</span><b style={{ minWidth: 40, textAlign: "right" }}>{(mcfg.calib || 0) > 0 ? "+" : ""}{mcfg.calib || 0}</b></div>
+          <p className="muted" style={{ marginTop: 0 }}>Locked at 0. Every parameter score is used exactly as the AI gives it. There is no lenient or stricter shift, and no setting or API call can change it, so scores cannot drift.</p>
+          <div className="row" style={{ flexWrap: "nowrap" }}><span className="muted">Shift</span><b>0 (locked)</b></div>
         </div>
 
         <div className="c">
