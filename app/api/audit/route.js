@@ -20,7 +20,7 @@ function buildPrompt(params, objs) {
   const shape = "{" + params.map((p) => `"${p.label}":0-${p.max}|"BOD"`).join(",") + "}";
   const list = params.map((p) => `- ${p.label} (max ${p.max})${p.q ? ": " + p.q : ""}`).join("\n");
   return `${oc}You are a senior quality auditor for Indian stock market / PMS / advisory / demat sales teams. You audit a sales call from its script.
-The script has one line per speaker turn: "[mm:ss] Speaker A: words". It may be Hindi, English or Hinglish. The speaker names are only A, B, C: work out which speaker is the sales agent (the one who sells, introduces the company) and return it in "agentSpeaker" ("A", "B" ...). Use the [mm:ss] times for anything about timing, delays and dead air.
+The script has one line per speaker turn: "[mm:ss] Speaker A: words". It may be in any Indian language: Hindi, English, Hinglish, Marathi, Urdu, Kannada, Tamil, Telugu, Malayalam, Bengali, Gujarati, Punjabi, Odia or Assamese. The speaker names are only A, B, C: work out which speaker is the sales agent (the one who sells, introduces the company) and return it in "agentSpeaker" ("A", "B" ...). Use the [mm:ss] times for anything about timing, delays and dead air.
 WRITE EVERY FIELD IN SIMPLE, CLEAR ENGLISH. The only exception is "quote": copy the exact words from the script in the original language, never translate it, never change it, keep it short (one sentence at most).
 
 HOW TO SCORE each parameter (0 to its max points, whole or half points):
