@@ -35,6 +35,11 @@ async function readCfg() {
     o.mcfg3 = { ...MCFG, ...(o.mcfg3 || {}), ownersV: OWNERS_V };
     await pipeline([["SET", "params3", JSON.stringify(o.params3)], ["SET", "mcfg3", JSON.stringify(o.mcfg3)]]);
   }
+  // Scoring calibration is locked at 0: an older non-zero value stored in mcfg3 is cleared here and written back once.
+  if (o.mcfg3 && Number(o.mcfg3.calib) !== 0) {
+    o.mcfg3 = { ...o.mcfg3, calib: 0 };
+    await pipeline([["SET", "mcfg3", JSON.stringify(o.mcfg3)]]);
+  }
   return o;
 }
 
@@ -51,7 +56,7 @@ export async function GET(req) {
       const o = await readCfg();
       const amap = (o.amap || []).map(({ email, tlEmail, trainerEmail, ...rest }) => rest);
       const c = o.mcfg3 || {};
-      const mcfg3 = { auto: c.auto, weakPct: c.weakPct, calib: c.calib, objs: c.objs, delayOn: c.delayOn, delaySec: c.delaySec, delayPct: c.delayPct, delayParam: c.delayParam };
+      const mcfg3 = { auto: c.auto, weakPct: c.weakPct, calib: 0, objs: c.objs, delayOn: c.delayOn, delaySec: c.delaySec, delayPct: c.delayPct, delayParam: c.delayParam };
       const body = { configured: true, role, params3: o.params3, centers: o.centers, amap, mcfg3, auditors: o.auditors || [] };
       cache[ckey] = { t: Date.now(), body };
       return sendJson(req, body);
@@ -78,7 +83,9 @@ export async function POST(req) {
     const b = await req.json();
     if (b.action === "set" && KEYS.includes(b.key)) {
       if (role !== "admin") return Response.json({ error: "admin only" }, { status: 403 });
-      await pipeline([["SET", b.key, JSON.stringify(b.value)]]);
+      // scoring calibration is locked at 0: even a direct API call cannot store a different value
+      const value = b.key === "mcfg3" && b.value && typeof b.value === "object" ? { ...b.value, calib: 0 } : b.value;
+      await pipeline([["SET", b.key, JSON.stringify(value)]]);
       bust();
       return Response.json({ ok: true });
     }
