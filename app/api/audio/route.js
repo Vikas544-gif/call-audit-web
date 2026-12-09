@@ -14,14 +14,9 @@ export async function GET(req) {
   const [raw] = await pipeline([["HGET", "audio", String(ts)]]);
   const e = parseEntry(raw);
   if (!e) return new Response("No recording", { status: 404 });
-  const range = req.headers.get("range");
-  const up = await fetch(e.url, { headers: range ? { range } : {} });
-  if (!up.ok && up.status !== 206) return new Response("Recording not available", { status: 502 });
-  const h = new Headers();
-  for (const k of ["content-type", "content-length", "content-range", "last-modified"]) if (up.headers.get(k)) h.set(k, up.headers.get(k));
-  h.set("accept-ranges", "bytes");
-  h.set("cache-control", "private, max-age=300");
-  return new Response(up.body, { status: up.status, headers: h });
+  // The browser is sent straight to the recording in Blob storage (302) instead of streaming it
+  // through this function, so the audio bytes never pass through Vercel compute. Same player, same file.
+  return new Response(null, { status: 302, headers: { location: e.url, "cache-control": "private, max-age=300" } });
 }
 
 // admin deletes the saved recording of one call
