@@ -20,7 +20,7 @@ export async function GET(req) {
   const h = new Headers();
   for (const k of ["content-type", "content-length", "content-range", "last-modified"]) if (up.headers.get(k)) h.set(k, up.headers.get(k));
   h.set("accept-ranges", "bytes");
-  h.set("cache-control", "private, max-age=300");
+  h.set("cache-control", "private, max-age=31536000, immutable");
   return new Response(up.body, { status: up.status, headers: h });
 }
 
