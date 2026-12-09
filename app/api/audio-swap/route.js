@@ -16,7 +16,7 @@ const keyOk = (given) => {
 
 // admin asks for the key once (used by the migration script)
 export async function GET(req) {
-  if (roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
+  if (!req.headers.has("x-pass") || roleOf(req) !== "admin") return Response.json({ error: "locked" }, { status: 401 });
   if (!configured()) return Response.json({ error: "Database not connected" }, { status: 501 });
   return Response.json({ key: swapKey() });
 }
